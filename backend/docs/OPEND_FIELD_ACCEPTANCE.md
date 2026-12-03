@@ -71,6 +71,12 @@
 | 断线 / 重连 | 盘中关掉 OpenD | 巡检连续 N 拍后发 critical"连不上券商"；执行库 `intraday_watchdog` 记 `unreachable`，无人值守许可此时不新增风险。重开 OpenD 后下一拍发 info"恢复"，记录回到 fresh | `alerts status` + `run_permit status` |
 | 重启 / 认领 / 恢复 | — | 由 `restart_dedup`、`crash_recovery` 两个场景覆盖（同一决策日重跑不重复下单；崩溃后新进程对账认领到委托号） | verify 结论 |
 
+### P2-04 日线成交与券商回报对照
+
+在 backend 下运行 `python -m tools.research.fill_sensitivity docs/examples/fill_sensitivity.json --slippage-bps 100`。示例为三张合成订单。现场每份输入取同一专用账户，按委托号逐单匹配，记录实际提交方向、股数、限价及有效交易日。开高低收取该交易日同一交易时段的未复权美元价格，`model_qty` 取同单在模拟账本经 ADV 和整股约束后的成交量。券商终态回报填累计成交量 `broker_qty` 和成交量加权均价 `broker_avg`，已确认零成交填 0，回报待核对时留空或省略券商字段。
+
+四种情景分别取模型成交、成交量减半向下取整、零成交、成交量相同且成交价向不利方向移动。滑点受委托限价和当日高低价约束。每张单按买卖方向计算成交到当日收盘的美元贡献，费用另行核对。合计用于比较同一批冻结订单，后续持仓、资金与再调仓影响须另行回放。输出列出已配对订单数、缺回报订单数和已配对订单的券商与模拟差额。示例在 100 bp 下的四项合计依次为 35、14、0、25.07 美元，两张已配对订单的差额合计为 −26.50 美元。
+
 ## 5. 不能当作现场通过的东西
 
 - 替身券商上的用例（`tests/integration/test_simulate_acceptance.py`）只证明脚本本身。

@@ -1,0 +1,5 @@
+[
+  {"session":"2026-11-24","order_id":"demo-buy","ticker":"A","side":"BUY","qty":10,"limit":100,"open":99,"high":104,"low":98,"close":103,"model_qty":7,"broker_qty":3,"broker_avg":99.5},
+  {"session":"2026-11-24","order_id":"demo-sell","ticker":"B","side":"SELL","qty":3,"limit":101,"open":102,"high":104,"low":98,"close":99,"model_qty":3,"broker_qty":0},
+  {"session":"2026-11-24","order_id":"demo-touch","ticker":"C","side":"BUY","qty":2,"limit":100,"open":103,"high":104,"low":98,"close":99,"model_qty":2}
+]
