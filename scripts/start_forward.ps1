@@ -1,4 +1,4 @@
-# start_forward.ps1 —— 起 OpenD → 上线预检 → 起后端（含每日调度器）
+﻿# start_forward.ps1 —— 起 OpenD → 上线预检 → 起后端（含每日调度器）
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\start_forward.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\start_forward.ps1 -RegisterLogonTask   # 另外注册"登录即启动"
@@ -22,8 +22,20 @@ $Backend = Join-Path $Root "backend"
 $Python = Join-Path $Root "venv\Scripts\python.exe"
 
 if ($RegisterLogonTask) {
+    # Task Scheduler supplies a Windows command line. File arguments are absolute
+    # because the logon task may start from a different directory.
+    function Quote-TaskPath([string]$path) {
+        $absolute = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
+        if ($absolute.Contains('"')) { throw "Invalid double quote in path" }
+        return '"' + ($absolute -replace '(\\+)$', '$1$1') + '"'
+    }
+    $arguments = @(
+        '-NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File', (Quote-TaskPath $PSCommandPath),
+        '-OpenDExe', (Quote-TaskPath $OpenDExe), '-DataDir', (Quote-TaskPath $DataDir),
+        '-OpenDPort', $OpenDPort, '-ApiPort', $ApiPort, '-LoginWaitSeconds', $LoginWaitSeconds
+    ) -join ' '
     $action = New-ScheduledTaskAction -Execute "powershell.exe" `
-        -Argument "-ExecutionPolicy Bypass -WindowStyle Minimized -File `"$PSCommandPath`""
+        -Argument $arguments
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
     Register-ScheduledTask -TaskName "QuantAgentForward" -Action $action -Trigger $trigger `
         -Description "Quant Agent 前向交易：OpenD + 后端" -Force | Out-Null

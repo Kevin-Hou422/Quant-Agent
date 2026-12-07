@@ -93,10 +93,30 @@ def run_snapshot_drill(snapshot_dir: Path, work_dir: Path) -> dict:
         raise ValueError(f"演练目录 {work} 不是空的")
     man = read_manifest(snap)
     rs = restore_snapshot(snap, work)
+    manifest = man or {}
+    items = manifest.get("items") or {}
+    window = manifest.get("quiet_window") or {}
+    problems = []
+    if manifest.get("ok") is not True or manifest.get("errors") != []:
+        problems.append("备份清单缺少成功记录或列有备份错误")
+    if (manifest.get("cross_item_consistent") is not True or window.get("changed_during_backup") != []
+            or not window.get("before") or window.get("before") != window.get("after")):
+        problems.append("停写窗口两端的一致性未通过")
+    restored_items = set(rs["databases"])
+    if rs.get("pit_dir"):
+        restored_items.add("pit_store.zip")
+    if restored_items != set(items):
+        problems.append(f"恢复项与清单不同：{sorted(restored_items.symmetric_difference(items))}")
     dbs = {}
     for name in rs["databases"]:
         v = verify_restore(snap / name, work / name)
-        facts = describe_db(work / name)["invariants"]
+        description = describe_db(work / name)
+        facts = description["invariants"]
+        expected = (items.get(name) or {}).get("description") or {}
+        if expected.get("sha256") != description["sha256"]:
+            problems.append(f"{name}：恢复库与备份清单的 SHA-256 不符")
+        if description["foreign_key_violations"] or facts["violations"]:
+            problems.append(f"{name}：恢复库存在外键或业务不变量异常")
         dbs[name] = {"ok": v["ok"], "integrity": v["integrity"], "tables_checked": v["tables_checked"],
                      "row_count_mismatches": v["row_count_mismatches"], "content_mismatches": v["content_mismatches"],
                      "invariant_mismatches": v["invariant_mismatches"], "invariant_violations": v["invariant_violations"],
@@ -104,14 +124,14 @@ def run_snapshot_drill(snapshot_dir: Path, work_dir: Path) -> dict:
     want = ((man or {}).get("items") or {}).get("pit_store.zip", {}).get("files") or {}
     got = _file_digests(Path(rs["pit_dir"])) if rs.get("pit_dir") else {}
     pit_bad = sorted(k for k in set(want) | set(got) if want.get(k) != got.get(k))
-    ok = bool(rs["ok"] and all(d["ok"] for d in dbs.values()) and not pit_bad and man is not None)
+    ok = bool(rs["ok"] and all(d["ok"] for d in dbs.values()) and not pit_bad and not problems)
     return {"ok": ok, "scope": "real_snapshot", "snapshot": str(snap), "restored": str(work),
             "manifest_found": man is not None, "manifest_ok": (man or {}).get("ok"),
             "cross_item_consistent": (man or {}).get("cross_item_consistent"),
             "consistency": (man or {}).get("consistency"), "quiet_window": (man or {}).get("quiet_window", {}).get(
                 "changed_during_backup"),
             "databases": dbs, "pit_files_checked": len(want), "pit_mismatches": pit_bad,
-            "live_restore_verified": ok,
+            "live_restore_verified": ok, "problems": problems,
             "note": ("恢复只在隔离目录里做；把恢复结果换回活库是另一回事，要你看过差异后另行确认。恢复后上线前还要与券商对账"
                      "（未知订单、在途认领），见 docs/UNATTENDED_START.md")}
 

@@ -29,6 +29,7 @@ import argparse
 import getpass
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -71,20 +72,21 @@ def _item(name: str, ok: Optional[bool], detail: str, blocking: bool = True, gat
             "blocking": blocking, "gates": list(gates) if blocking else [], "detail": detail}
 
 
-def _git(*args) -> str:
-    try:
-        return subprocess.run(["git", *args], cwd=BACKEND, capture_output=True, text=True, timeout=20).stdout.strip()
-    except (OSError, subprocess.SubprocessError) as exc:
-        return f"error: {exc}"
-
-
 def code_items() -> List[dict]:
-    sha = _git("rev-parse", "HEAD")
-    dirty = _git("status", "--porcelain", "--untracked-files=no")
+    from app.core.data_engine.input_identity import code_version
+
+    try:
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=BACKEND, capture_output=True,
+                             text=True, timeout=20, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        sha = ""
+    identity = code_version()
+    clean = bool(re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha)
+                 and re.fullmatch(r"[0-9a-f]{12,64}", identity) and sha.startswith(identity))
     lock = BACKEND / "requirements.lock"
     lock_sha = hashlib.sha256(lock.read_bytes()).hexdigest() if lock.exists() else None
-    return [_item("固定代码提交", bool(sha) and not dirty and not sha.startswith("error"),
-                  f"HEAD {sha}" + ("；工作区有未提交改动（许可要绑定固定提交）" if dirty else "")),
+    return [dict(_item("固定代码提交", clean, f"HEAD {sha or 'unknown'}，运行版本 {identity}"),
+                 head=sha, permit_code=identity if clean else ""),
             _item("依赖锁", lock_sha is not None, f"requirements.lock sha256 {lock_sha}"),
             _item("Python", True, sys.version.split()[0], blocking=False),
             _item("部署路径与运行用户", True, f"{BACKEND}；{getpass.getuser()}", blocking=False)]
@@ -233,7 +235,7 @@ def permit_items(exec_db: Optional[Path], settings: dict, head: str, acceptance_
         out.append(_item("正式执行库的运行许可", False, "正式执行库里没有可读的运行许可", gates=FORMAL))
         out.append(_item("无人值守许可", False, "没有", gates=(UNATTENDED,)))
         return out, None
-    live, code_ok = _alive(p), bool(head) and head.startswith(str(p.get("code_version") or "-"))
+    live, code_ok = _alive(p), bool(head) and head == p.get("code_version")
     src_ok = p.get("price_source") == settings.get("price_source")
     desc = (f"模式 {p.get('mode')}，账户 {p.get('account')}，到期 {p.get('expires_at')}，"
             f"代码 {p.get('code_version')}（HEAD {head[:12]}），价格源 {p.get('price_source')}")
@@ -263,7 +265,7 @@ def acceptance_items(evidence: Optional[Path], permit: Optional[dict], contract:
         rows = ae.read_evidence(path) if path.is_file() else []
         accs = sorted({str((r.get("account") or {}).get("acc_id")) for r in rows})
         account = int(accs[0]) if len(accs) == 1 and accs[0].isdigit() else -1     # 多个 / 没有账户 → 必然不一致
-        code, waived = head[:12], {}
+        code, waived = head, {}
         out.append(_item("证据文件就是许可绑定的那一份", None, "没有无人值守许可 —— 按 --evidence 判定，只用于前两个结论",
                          gates=(UNATTENDED,)))
     else:
@@ -313,13 +315,15 @@ def build(db: Path, dataset: str, settings: dict, exec_db: Optional[Path] = None
           acceptance_exec_db: Optional[Path] = None) -> dict:
     from app.core.execution.acceptance_evidence import contract_of_spec
     items = code_items()
-    head = next((i["detail"].split()[1] for i in items if i["name"] == "固定代码提交"), "")
+    code_item = next(i for i in items if i["name"] == "固定代码提交")
+    head = code_item["head"]
+    permit_code = code_item["permit_code"]
     ctx: dict = {}
     items += db_items(db, dataset, settings, ctx)
     fault: list = [None]
-    p_items, permit = permit_items(exec_db, settings, head, acceptance_exec_db, fault)
+    p_items, permit = permit_items(exec_db, settings, permit_code, acceptance_exec_db, fault)
     items += p_items
-    items += acceptance_items(evidence, permit, contract_of_spec(ctx.get("spec")), head)
+    items += acceptance_items(evidence, permit, contract_of_spec(ctx.get("spec")), permit_code)
     items += runtime_items(backup_dir, alert_events, settings, fault[0])
     conclusions = {}
     for key, title in CONCLUSIONS.items():

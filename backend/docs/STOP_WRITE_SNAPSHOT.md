@@ -96,7 +96,7 @@ python tools\ops\recovery_drill.py --from-snapshot <BACKUP_DIR>\snap-… --work 
 
 通过条件：
 
-- `ok: true`，`cross_item_consistent: true`。
+- `ok: true`，`cross_item_consistent: true`，`problems: []`。演练核对备份成功记录、停写窗口两端、恢复项清单与每份恢复库的 SHA-256，外键及业务不变量同时通过后计为成功。
 - `databases.alphas.db` 下：`content_mismatches: []`、`invariant_mismatches: []`、`invariant_violations: []`。
 - `pit_mismatches: []`。
 

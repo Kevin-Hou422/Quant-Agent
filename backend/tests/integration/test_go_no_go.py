@@ -74,7 +74,8 @@ def world(tmp_path, monkeypatch, recorded):
     events = tmp_path / "events.jsonl"
     d = AlertDispatcher(event_file=events, notifier=lambda t, b: None)
     d.confirm_visible(d.send_test_notification(), actor="kevin")
-    monkeypatch.setattr(g, "code_items", lambda: [g._item("固定代码提交", True, f"HEAD {HEAD}")])   # noqa: SLF001
+    monkeypatch.setattr(g, "code_items", lambda: [dict(g._item("固定代码提交", True, f"HEAD {HEAD}"),
+                                                         head=HEAD, permit_code=CODE)])
     cfg = {"price_source": "moomoo", "execution_mode": "moomoo_paper", "intraday_watchdog_enabled": True,
            "intraday_watchdog_interval_s": 60,
            "risk_target_vol_ann": 0.0}
@@ -92,6 +93,32 @@ def test_everything_in_place_is_handed_to_you_not_declared_go(world):
     assert rep["verdict"].startswith("可提交你做最后决定") and rep["verdict"] != "Go"
     assert len(rep["manual_confirmations"]) == len(g.MANUAL) and all(m["confirmed_by"] is None
                                                                     for m in rep["manual_confirmations"])
+
+
+@pytest.mark.parametrize("identity,passed", [(CODE, True), (CODE + "+dirty", False), ("unknown", False),
+                                             ("d" * 12, False)])
+def test_report_requires_the_runtime_clean_identity(monkeypatch, identity, passed):
+    from types import SimpleNamespace
+    from app.core.data_engine import input_identity
+    monkeypatch.setattr(input_identity, "code_version", lambda: identity)
+    monkeypatch.setattr(g.subprocess, "run", lambda *a, **kw: SimpleNamespace(stdout=HEAD))
+    item = g.code_items()[0]
+    assert (item["status"] == "pass") is passed
+    assert item["permit_code"] == (identity if passed else "")
+
+
+def test_truncated_permit_version_blocks_formal_runs(world):
+    args, _ = world
+    from app.db.execution_store import ExecutionStore
+    store = ExecutionStore(db_url=f"sqlite:///{args['exec_db'].as_posix()}")
+    try:
+        permit = json.loads(store.get_state("run_permit"))
+        permit["code_version"] = CODE[:4]
+        store.set_state("run_permit", json.dumps(permit))
+    finally:
+        store._engine.dispose()
+    conclusions = g.build(**args)["conclusions"]
+    assert all(conclusions[gate]["verdict"] == "No-Go" for gate in ("paper", "unattended"))
 
 
 def test_the_four_conclusions_are_separate(world):

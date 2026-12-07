@@ -184,3 +184,27 @@ class TestRealSnapshotDrill:
         snap = self._snapshot(tmp_path)
         assert main(["--from-snapshot", str(snap), "--work", str(tmp_path / "work")]) == 0
         assert '"scope": "real_snapshot"' in capsys.readouterr().out
+
+    @pytest.mark.parametrize("problem", ["changed", "failed", "quiet", "missing_db", "replaced_db", "extra_db"])
+    def test_unverified_manifest_cannot_pass_the_drill(self, tmp_path, problem):
+        from tools.ops.recovery_drill import run_snapshot_drill
+        snap = self._snapshot(tmp_path)
+        path = snap / "manifest.json"
+        man = json.loads(path.read_text(encoding="utf-8"))
+        if problem == "changed":
+            man["cross_item_consistent"] = False
+        elif problem == "failed":
+            man["ok"] = False
+        elif problem == "quiet":
+            man["quiet_window"]["changed_during_backup"] = ["main_db"]
+        elif problem == "missing_db":
+            man["items"]["scheduler.db"] = man["items"]["alphas.db"]
+        elif problem == "extra_db":
+            (snap / "extra.db").write_bytes((snap / "alphas.db").read_bytes())
+        else:
+            with sqlite3.connect(snap / "alphas.db") as con:
+                con.execute("CREATE TABLE unexpected (id INTEGER)")
+        path.write_text(json.dumps(man), encoding="utf-8")
+        result = run_snapshot_drill(snap, tmp_path / "verify")
+        assert result["ok"] is False and result["live_restore_verified"] is False
+        assert result["problems"]
