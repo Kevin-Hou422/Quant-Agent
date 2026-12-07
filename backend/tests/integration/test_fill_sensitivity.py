@@ -44,3 +44,49 @@ def test_inconsistent_input_identifies_the_order(rows, change):
 def test_repeated_order_is_not_double_counted(rows):
     with pytest.raises(ValueError, match="委托号重复"):
         report([rows[0], rows[0]])
+
+
+def test_minimum_fee_and_turnover_apply_per_filled_order(rows):
+    result = report(rows, minimum_fee_usd=1, turnover_fee_bps=20)
+    summary = result["cost_summary"]
+    # 693、306、200 美元的三张成交单。后两张触发最低单费。
+    assert summary["scenarios"]["model"] == pytest.approx({
+        "estimated_fee_usd": 3.386, "minimum_extra_usd": .988,
+        "estimated_net_pnl_to_close_usd": 31.614})
+    assert summary["scenarios"]["half_fill"]["estimated_fee_usd"] == 3
+    assert summary["scenarios"]["no_fill"]["estimated_fee_usd"] == 0
+    assert summary["known_broker_fees_usd"] is None
+    assert summary["all_orders_broker_net_pnl_to_close_usd"] is None
+
+
+def test_broker_amount_requires_coverage_even_for_confirmed_zero_fills(rows):
+    rows = rows[:2]
+    rows[0].update(broker_fee_usd=1.25, broker_fee_source="example/statement-a")
+    partial = report(rows)["cost_summary"]
+    assert partial["known_broker_fees_usd"] == 1.25
+    assert partial["broker_fee_unknown_orders"] == 1
+    assert partial["all_orders_broker_net_pnl_to_close_usd"] is None
+    rows[1].update(broker_fee_usd=0, broker_fee_source="example/statement-b")
+    complete = report(rows)["cost_summary"]
+    assert complete["broker_fee_known_orders"] == 2
+    assert complete["all_orders_broker_net_pnl_to_close_usd"] == 9.25
+    assert complete["scenarios"] == {}
+
+
+@pytest.mark.parametrize("fee,source", [(True, "ref"), (float("nan"), "ref"), (0, ""), (None, "ref")])
+def test_invalid_fee_evidence(rows, fee, source):
+    rows[0].update(broker_fee_usd=fee, broker_fee_source=source)
+    with pytest.raises(ValueError, match="第 1 张"):
+        report(rows)
+
+
+def test_fees_cannot_be_attached_to_an_unknown_broker_outcome(rows):
+    rows[-1].update(broker_fee_usd=0, broker_fee_source="ref")
+    with pytest.raises(ValueError, match="第 3 张"):
+        report(rows)
+
+
+@pytest.mark.parametrize("minimum,bps", [(1, None), (None, 5), (-1, 0), (0, float("inf"))])
+def test_invalid_estimate_parameters(rows, minimum, bps):
+    with pytest.raises(ValueError, match="费用情景"):
+        report(rows, minimum_fee_usd=minimum, turnover_fee_bps=bps)

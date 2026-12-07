@@ -67,11 +67,43 @@ def compare(row, slip_bps):
                                            if broker else None)}
 
 
-def report(rows, slip_bps=10):
+def order_costs(row, order, minimum, turnover_bps):
+    fee = row.get("broker_fee_usd")
+    source = row.get("broker_fee_source")
+    broker = order["broker"]
+    if fee is None and source is not None:
+        raise ValueError("费用来源须与已核对金额一起填写")
+    if fee is not None:
+        if type(fee) not in (int, float) or not math.isfinite(fee):
+            raise ValueError("券商净费用须为有限美元金额")
+        if broker is None or not isinstance(source, str) or not source.strip():
+            raise ValueError("券商费用须有对应终态回报和可追溯来源")
+
+    estimates = {}
+    scenarios = order["scenarios"] if minimum is not None else {}
+    for name, outcome in scenarios.items():
+        n = outcome["shares"]
+        turnover = n * outcome["avg_price"] if n else 0.0
+        variable = turnover * (turnover_bps / 10000)
+        estimate = max(minimum, variable) if n else 0.0
+        estimates[name] = {"estimated_fee_usd": estimate,
+                           "minimum_extra_usd": estimate - variable,
+                           "estimated_net_pnl_to_close_usd": outcome["pnl_to_close_usd"] - estimate}
+    return {"estimates": estimates, "broker_fee_usd": fee, "broker_fee_source": source,
+            "broker_net_pnl_to_close_usd": broker["pnl_to_close_usd"] - fee if fee is not None else None}
+
+
+def report(rows, slip_bps=10, *, minimum_fee_usd=None, turnover_fee_bps=None):
     if not math.isfinite(slip_bps) or not 0 <= slip_bps <= 10000:
         raise ValueError("滑点须为 0 至 10000 bp")
     if not isinstance(rows, list) or not rows:
         raise ValueError("输入须为非空订单列表")
+    costs_requested = minimum_fee_usd is not None or turnover_fee_bps is not None
+    if costs_requested and not all(type(x) in (int, float) and math.isfinite(x) and x >= 0
+                                   for x in (minimum_fee_usd, turnover_fee_bps)):
+        raise ValueError("费用情景须同时指定有限非负的最低单费和成交额费率")
+    include_costs = costs_requested or any(isinstance(r, dict) and
+                                           ("broker_fee_usd" in r or "broker_fee_source" in r) for r in rows)
     orders = []
     ids = set()
     for i, row in enumerate(rows, 1):
@@ -85,27 +117,49 @@ def report(rows, slip_bps=10):
             if row["order_id"] in ids:
                 raise ValueError("委托号重复")
             ids.add(row["order_id"])
-            orders.append(compare(row, slip_bps))
+            order = compare(row, slip_bps)
+            if include_costs:
+                order["costs"] = order_costs(row, order, minimum_fee_usd, turnover_fee_bps)
+            orders.append(order)
         except (ValueError, KeyError, OverflowError) as exc:
             raise ValueError(f"第 {i} 张订单：{exc}") from exc
     paired = [o for o in orders if o["broker"] is not None]
-    return {"slippage_bps": slip_bps, "orders": orders, "broker_compared": len(paired),
+    result = {"slippage_bps": slip_bps, "orders": orders, "broker_compared": len(paired),
             "broker_unknown": len(orders) - len(paired),
             "paired_broker_minus_model_pnl_usd": (math.fsum(o["broker_minus_model_pnl_usd"] for o in paired)
                                                   if paired else None),
             "scenario_pnl_to_close_usd": {
                 name: math.fsum(o["scenarios"][name]["pnl_to_close_usd"] for o in orders)
                 for name in orders[0]["scenarios"]}}
+    if include_costs:
+        costs = [o["costs"] for o in orders]
+        known = [c for c in costs if c["broker_fee_usd"] is not None]
+        scenario_totals = {}
+        for name, sample in costs[0]["estimates"].items():
+            scenario_totals[name] = {key: math.fsum(c["estimates"][name][key] for c in costs) for key in sample}
+        result["cost_summary"] = {
+            "minimum_fee_usd": minimum_fee_usd, "turnover_fee_bps": turnover_fee_bps,
+            "broker_fee_known_orders": len(known), "broker_fee_unknown_orders": len(costs) - len(known),
+            "known_broker_fees_usd": math.fsum(c["broker_fee_usd"] for c in known) if known else None,
+            "all_orders_broker_net_pnl_to_close_usd": (
+                math.fsum(c["broker_net_pnl_to_close_usd"] for c in known) if len(known) == len(costs) else None),
+            "scenarios": scenario_totals,
+        }
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("orders", type=Path)
     parser.add_argument("--slippage-bps", type=float, default=10)
+    parser.add_argument("--minimum-fee-usd", type=float, help="每张有成交订单的最低假设费用（美元）")
+    parser.add_argument("--turnover-fee-bps", type=float, help="按成交金额计的假设费率（bp）")
     args = parser.parse_args()
     try:
         rows = json.loads(args.orders.read_text(encoding="utf-8-sig"))
-        print(json.dumps(report(rows, args.slippage_bps), ensure_ascii=False, indent=2, allow_nan=False))
+        result = report(rows, args.slippage_bps, minimum_fee_usd=args.minimum_fee_usd,
+                        turnover_fee_bps=args.turnover_fee_bps)
+        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
     except (OSError, ValueError, OverflowError) as exc:
         parser.error(str(exc))
 
