@@ -131,7 +131,11 @@ def environment_version() -> Dict[str, Any]:
 
 
 class ForwardRecordStore:
-    def __init__(self, db_url: Optional[str] = None) -> None:
+    def __init__(self, db_url: Optional[str] = None, *, read_engine=None) -> None:
+        if read_engine is not None:
+            self._engine = read_engine
+            self._Session = sessionmaker(bind=read_engine)
+            return
         if db_url is None:
             db_url = os.getenv("DATABASE_URL", "")
             if not db_url:

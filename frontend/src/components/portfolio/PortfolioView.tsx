@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Layers, Check, X, RefreshCw, PlusCircle, ShieldCheck, ShieldAlert,
@@ -10,6 +11,7 @@ import {
 import type { StrategyConfigItem } from '../../types'
 import TradingRealityPanel from './TradingRealityPanel'
 import ExecutionPanel from './ExecutionPanel'
+import ForwardPerformance from './ForwardPerformance'
 
 /**
  * FE-PM (Phase PM.7): 组合策略配置控制台。
@@ -37,8 +39,7 @@ const GATE_LABEL: Record<string, string> = {
 }
 
 function num(v: unknown, d = 3): string {
-  const n = typeof v === 'number' ? v : Number(v)
-  return Number.isFinite(n) ? n.toFixed(d) : '—'
+  return typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : '—'
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
@@ -48,6 +49,11 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: str
       <span className={`text-[12px] font-mono ${tone ?? 'text-slate-200'}`}>{value}</span>
     </div>
   )
+}
+
+function errorMessage(e: unknown): string {
+  const detail = isAxiosError(e) ? e.response?.data?.detail : undefined
+  return typeof detail === 'string' ? detail : e instanceof Error ? e.message : String(e)
 }
 
 type Decision = 'approve' | 'approve_activate' | 'activate' | 'integration' | 'verify' | 'reject'
@@ -125,11 +131,12 @@ export function StrategyCard({ cfg, onDecision, busy }: {
         <Stat label="Sharpe" value={num(v['sharpe'])} />
         <Stat label="DSR" value={num(v['deflated_sharpe'])} tone={Number(v['deflated_sharpe']) > 0.9 ? 'text-emerald-300' : 'text-slate-200'} />
         <Stat label="夏普 t" value={num(v['t_stat'], 2)} tone={Number(v['t_stat']) >= 3 ? 'text-emerald-300' : 'text-slate-200'} />
-        <Stat label="PBO" value={v['pbo'] == null ? 'NA' : num(v['pbo'], 2)} tone={Number(v['pbo']) > 0.5 ? 'text-rose-300' : 'text-slate-200'} />
+        <Stat label={typeof v.pbo_method === 'string' ? `PBO（${v.pbo_method}）` : 'PBO'} value={v['pbo'] == null ? 'NA' : num(v['pbo'], 2)} tone={Number(v['pbo']) > 0.5 ? 'text-rose-300' : 'text-slate-200'} />
       </div>
 
       {open && (
         <div className="px-3 py-2 space-y-3">
+          {['paper_running', 'verified_active', 'retired'].includes(cfg.status) && <ForwardPerformance key={cfg.id} sid={cfg.id} />}
           {/* composition */}
           <div>
             <div className="text-[10px] uppercase tracking-wider text-slate-500 mb-1">成分 + 配额（combo 权重）</div>
@@ -258,7 +265,7 @@ export default function PortfolioView() {
       setOthers(all.data.filter(c => c.status !== 'proposed'))
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setPending([]); setOthers([]); setError(errorMessage(e))
     } finally {
       setLoading(false)
     }
@@ -272,8 +279,7 @@ export default function PortfolioView() {
       await apiProposeStrategy()
       await refresh()
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
-      setError(msg.includes('400') ? '无 PAPER/ACTIVE 因子 —— 先让 agent 挖出并批准因子进 PAPER' : msg)
+      setError(errorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -298,7 +304,7 @@ export default function PortfolioView() {
       else await apiApproveStrategy(id, action === 'approve_activate', '')
       await refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorMessage(e))
     } finally {
       setBusyId(null)
     }

@@ -51,15 +51,21 @@ def _pnl(aid: int, d: str, equity: float = 1.0) -> DailyPnL:
 class TestSchemaConstraints:
 
     NOT_NULL = {
+        "paper_sim_orders": ("alpha_id", "date", "ticker", "decision_date", "ref_price", "signed_qty", "filled_qty"),
         "paper_positions": ("alpha_id", "date", "ticker"),
         "paper_fills": ("alpha_id", "date", "ticker"),
         "paper_daily_pnl": ("alpha_id", "date"),
     }
     INDEXED = {
+        "paper_sim_orders": ("decision_date",),
         "paper_positions": ("alpha_id", "date"),
         "paper_fills": ("alpha_id", "date"),
         "paper_daily_pnl": ("alpha_id", "date"),
     }
+
+    def test_sim_order_key_separates_books_sessions_and_tickers(self, store):
+        key = inspect(store._engine).get_pk_constraint("paper_sim_orders")
+        assert key["constrained_columns"] == ["alpha_id", "date", "ticker"]
 
     def test_identity_columns_are_not_nullable(self, store):
         """

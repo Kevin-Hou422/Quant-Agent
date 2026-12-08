@@ -46,6 +46,32 @@ def _revise(store, base, **changes):
     return store.history(base["strategy_id"], base["decision_date"])[-1]["event_id"]
 
 
+def test_performance_api_returns_only_publishable_net_returns(store, test_client):
+    from types import SimpleNamespace
+    from app.dependencies import get_strategy_store
+    from app.main import app
+    from unittest.mock import patch
+    strategies = SimpleNamespace(get=lambda sid: sid == 1 or None, _engine=store._engine)
+    with patch.dict(app.dependency_overrides, {get_strategy_store: lambda: strategies}):
+        path = "/api/strategies/1/forward-performance"
+        assert test_client.get("/api/strategies/2/forward-performance").status_code == 404
+        from sqlalchemy import create_engine, inspect
+        fresh = create_engine("sqlite://")
+        with patch.object(strategies, "_engine", fresh):
+            assert test_client.get(path).json() == []
+            assert inspect(fresh).get_table_names() == []
+        fresh.dispose()
+        base = _setup(store)
+        row = test_client.get(path).json()[0]
+        assert row["status"] == "incomplete" and row["broker_return"] is None
+        revision = _revise(store, base, net_return={"broker": 0.01, "paper": 0.01})
+        row = test_client.get(path).json()[0]
+        assert row["pending_revision_ids"] == [revision] and row["broker_return"] is None
+        store.confirm_outcome_revision(1, base["decision_date"], revision, actor="a", reason="核对")
+        row = test_client.get(path).json()[0]
+        assert row["status"] == "confirmed" and row["broker_return"] == 0.01
+
+
 def test_correction_requires_review_and_preserves_the_original_decision(store):
     base = _setup(store)
     revision_id = _revise(store, base, formal=False, net_return={"broker": 0.01, "paper": 0.01})

@@ -76,7 +76,7 @@ def world(tmp_path, monkeypatch, recorded):
     d.confirm_visible(d.send_test_notification(), actor="kevin")
     monkeypatch.setattr(g, "code_items", lambda: [dict(g._item("固定代码提交", True, f"HEAD {HEAD}"),
                                                          head=HEAD, permit_code=CODE)])
-    cfg = {"price_source": "moomoo", "execution_mode": "moomoo_paper", "intraday_watchdog_enabled": True,
+    cfg = {"moomoo_trd_acc_id": 2001, "price_source": "moomoo", "execution_mode": "moomoo_paper", "intraday_watchdog_enabled": True,
            "intraday_watchdog_interval_s": 60,
            "risk_target_vol_ann": 0.0}
     args = dict(db=db, dataset=DATASET, settings=cfg, exec_db=edb, evidence=ev, backup_dir=str(bk),
@@ -107,6 +107,21 @@ def test_report_requires_the_runtime_clean_identity(monkeypatch, identity, passe
     assert item["permit_code"] == (identity if passed else "")
 
 
+def test_report_checks_installed_dependencies_in_the_reporting_interpreter(tmp_path, monkeypatch):
+    from importlib import metadata
+    from types import SimpleNamespace
+    lock = tmp_path / "requirements.lock"
+    lock.write_text("example_pkg==1.2", encoding="utf-8")
+    def installed(version):
+        return [SimpleNamespace(metadata={"Name": "Example-Pkg"}, version=version)]
+    monkeypatch.setattr(metadata, "distributions", lambda: installed("1.2"))
+    assert g._installed_dependencies(lock)["status"] == "pass"
+    monkeypatch.setattr(metadata, "distributions", lambda: installed("1.3"))
+    assert "1.3" in g._installed_dependencies(lock)["detail"]
+    monkeypatch.setattr(metadata, "distributions", lambda: [])
+    assert g._installed_dependencies(lock)["status"] == "fail"
+
+
 def test_truncated_permit_version_blocks_formal_runs(world):
     args, _ = world
     from app.db.execution_store import ExecutionStore
@@ -130,6 +145,39 @@ def test_the_four_conclusions_are_separate(world):
     assert c["unattended"]["verdict"].startswith("可提交") and "人工确认" in c["unattended"]["verdict"]
     assert c["verified"]["verdict"] == "不满足"                                  # 刚开始收证据，没有前向天数
     assert any("verified_active" in b for b in c["verified"]["blockers"])
+
+
+def test_permit_account_and_running_spec_must_match(world):
+    from app.db.execution_store import ExecutionStore
+    args, _ = world
+    store = ExecutionStore(db_url=f"sqlite:///{args['exec_db'].as_posix()}")
+    try:
+        permit = json.loads(store.get_state("run_permit"))
+        permit["spec_hash"] = "obsolete"
+        store.set_state("run_permit", json.dumps(permit))
+    finally:
+        store._engine.dispose()
+    settings = dict(args["settings"], moomoo_trd_acc_id=9999)
+    report = g.build(**{**args, "settings": settings})
+    for gate in ("paper", "unattended"):
+        blockers = report["conclusions"][gate]["blockers"]
+        assert any("绑定的运行规格" in b for b in blockers)
+        assert any("绑定的专用账户" in b for b in blockers)
+
+
+def test_supervised_paper_requires_evidence_from_its_own_account(world):
+    from app.core.execution import run_permit
+    from app.db.execution_store import ExecutionStore
+    args, _ = world
+    store = ExecutionStore(db_url=f"sqlite:///{args['exec_db'].as_posix()}")
+    try:
+        run_permit.issue(store, mode="supervised", actor="tester", reason="验收", account=9999, hours=2,
+                         max_order_notional=100, settings=_settings(), code=CODE)
+    finally:
+        store._engine.dispose()
+    cfg = dict(args["settings"], moomoo_trd_acc_id=9999)
+    rep = g.build(**{**args, "settings": cfg})
+    assert any("来自别的账户" in b for b in rep["conclusions"]["paper"]["blockers"])
 
 
 def test_missing_watchdog_interval_blocks_unattended(world):
@@ -238,3 +286,51 @@ def test_a_setting_missing_from_the_export_is_unknown_not_off(world):
     rep = g.build(**{**args, "settings": cfg})
     item = next(i for i in rep["items"] if i["name"] == "目标波动首轮关闭")
     assert item["status"] == "unknown" and any("目标波动" in b for b in rep["conclusions"]["paper"]["blockers"])
+
+
+def test_ic_check_reads_deployed_columns_and_counts(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "legacy.db"
+
+    def check():
+        return next(i for i in g.db_items(db, DATASET, {}) if i["name"] == "IC 字段与口径记录")
+
+    with sqlite3.connect(db) as con:
+        con.execute("CREATE TABLE alpha_records (ic_ir FLOAT)")
+        con.execute("INSERT INTO alpha_records VALUES (0)")
+    assert check()["status"] == "unknown"
+    with sqlite3.connect(db) as con:
+        con.execute("ALTER TABLE alpha_records ADD COLUMN ic_mean FLOAT")
+        con.execute("ALTER TABLE alpha_records ADD COLUMN ic_metrics TEXT")
+    assert check()["status"] == "fail"
+    with sqlite3.connect(db) as con:
+        con.execute("UPDATE alpha_records SET ic_metrics='corrupt'")
+    assert check()["status"] == "fail"
+    from app.core.alpha_engine.ic_metrics import never_evaluated
+    with sqlite3.connect(db) as con:
+        con.execute("UPDATE alpha_records SET ic_metrics=?", (never_evaluated("seed")["ic_metrics"],))
+    assert check()["status"] == "fail"
+    with sqlite3.connect(db) as con:
+        con.execute("UPDATE alpha_records SET ic_ir=NULL")
+    item = check()
+    assert item["status"] == "pass" and "0 / 0 条数值" in item["detail"]
+
+
+def test_release_needs_distinct_existing_execution_files(world):
+    args, tmp = world
+    alias = tmp / "other.db"
+    missing = g.build(**{**args, "exec_db": alias})
+    assert any("分开" in b for b in missing["conclusions"]["supervised"]["blockers"])
+    alias.hardlink_to(args["exec_db"])
+    linked = g.build(**{**args, "acceptance_exec_db": alias})
+    assert any("分开" in b for b in linked["conclusions"]["paper"]["blockers"])
+
+
+def test_release_reads_typed_risk_settings(world):
+    args, _ = world
+    cfg = {**args["settings"], "intraday_watchdog_enabled": "false", "intraday_watchdog_interval_s": True,
+           "risk_target_vol_ann": False}
+    rep = g.build(**{**args, "settings": cfg})
+    statuses = {i["name"]: i["status"] for i in rep["items"]}
+    assert [statuses[k] for k in ("盘中巡检", "盘中巡检最近一拍", "目标波动首轮关闭")] == ["fail"] * 3

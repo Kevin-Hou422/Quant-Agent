@@ -781,8 +781,7 @@ AST 扫描全部 `tests/`，按"这个断言可能失败吗"分类，查出 **90
   持仓对账（本地 vs 券商）、幂等（client order id）。复用/扩展 `PositionStore` schema。
 - **12.2 风控门 + kill switch** — 新建 `app/core/execution/risk_gate.py`：单票/总敞口上限、
   日亏熔断、fat-finger（订单 vs ADV）、一键全平；违规订单被拦截。
-- **12.3 paper-vs-real 保真度阶梯 + 校准（延伸 8.2）** — 对比 (a) 内部 PaperBroker 收盘成交
-  vs (b) **moomoo 纸交易**真实成交 → 校准 `impact_coef`、建模 T+1 开盘成交、永久 vs 临时冲击。
+- **12.3 paper-vs-real 保真度阶梯 + 校准（延伸 8.2）** — 内部 PaperBroker 与 **moomoo 纸交易**按冻结决策日、标的和方向配对。模拟账本保留 T 日参考价、冻结股数与 T+1 成交股数；报告分列隔夜缺口与开盘执行，并给出 `impact_coef` 校准建议。
   三级保真度：内部模拟 → **moomoo 纸交易** → （未来）**moomoo 实盘**。
 - **12.4 崩溃恢复** — 重启时从 moomoo 持仓重建状态。
 - **消费 PM 账本**：下单对象是 PM 产出的**美元账本**（策略级），而非单因子权重。
@@ -974,7 +973,7 @@ fetch/SSE、`components/analysis/*` 图表、`AlphaDashboard`。**前端只读 +
   impact_coef 建议与隔夜缺口分布（只读，人工据此手动改 `CostParams`）。需后端加一个只读端点
   暴露最近校准报告。
 - **FE-9 审批队列 ✅（2026-08-22，配 Phase 9.4）**：`ApprovalQueue.tsx` 挂到 `AlphaDashboard`——
-  待批准队列（VALIDATED 列表 + Sharpe/IC-IR）+ **批准/拒绝按钮**（`approve|reject`，拒绝填原因），
+  待批准队列（VALIDATED 列表 + Sharpe、IC 均值、IC-IR 与评估状态）+ **批准/拒绝按钮**（`approve|reject`，拒绝填原因），
   这是"默认模式"的人机接口。**待补（后续）**：自主发现观测台（每晚候选 + 市场观察摘要 +
   被验证门刷掉的原因）、谱系时间线可视化。
 - **FE-10 另类数据浏览 ✅**（2026-10-13 / 10-14，配 Phase 10）：DatasetView 增加基本面/财报字段浏览 +
@@ -1030,8 +1029,7 @@ fetch/SSE、`components/analysis/*` 图表、`AlphaDashboard`。**前端只读 +
   **容量-AUM 衰减曲线**——复用 `components/analysis/*`，天然图表化。
   **后端数据已就绪（2026-09-22）**：`GET /api/portfolio/diagnostics` 的每条记录已含
   `risk_attribution`（因子/特异方差、逐因子贡献、组合净暴露、`styles_missing`）与
-  `strategy_verdict.pbo/pbo_method`。前端只差把它画出来 —— 画的时候**必须把
-  `styles_missing` 一起显示**，否则"因子风险占比"会被读成"覆盖了主要风格"。
+  `strategy_verdict.pbo/pbo_method`。策略卡显示 PBO 和计算方法；交易现实面板显示最近一轮因子风险占比、风格缺项与逐因子净暴露。逐因子方差贡献图与容量-AUM 衰减曲线待补。
 
 > 每个 FE-* 的验收并入对应 Phase 的"真实启动前后端端到端"验证（沿用 Phase 7 做法）。
 
@@ -1060,7 +1058,7 @@ Phase R ── R.1→S.3(✅) · R.3→PM.2(✅) · R.4→PM.1/3(⬜ Ledoit-Wolf
   "风险从哪来"。已建 app/core/risk_engine（2026-09-22）：归因 + 结构化协方差(✅，已接进
   run_portfolio 诊断)；风格中性化替换与 alpha/风险溢价区分(⬜)；B6 beta 闭合仍待做空开启
 
-前端 FE-9(✅) · FE-PM(✅) · FE-TR 交易现实面板(✅,含诊断持久化+两端点) · FE-12 执行监控(✅) · FE-8/10/11/13/R(⬜)
+前端 FE-9(✅) · FE-10 基本面浏览与审批可见规则(✅) · FE-PM(✅，含正式前向结算与修订状态) · FE-TR 交易现实面板(✅，含诊断持久化+两端点) · FE-12 执行监控(✅) · FE-8/11/13/R(⬜，详见各项范围)
 ```
 
 ## 关键复用点（避免重造）

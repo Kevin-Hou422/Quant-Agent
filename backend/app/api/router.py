@@ -1567,6 +1567,23 @@ def strategy_get(sid: int, sstore=Depends(get_strategy_store)) -> dict:
     return d
 
 
+@router.get("/strategies/{sid}/forward-performance", tags=["Strategy"])
+def strategy_forward_performance(sid: int, sstore=Depends(get_strategy_store)) -> list:
+    """读取正式结算结果。沿用账本对费用、对账和修订的发布判断。"""
+    from sqlalchemy import inspect
+    from app.db.forward_record import ForwardRecordStore
+    if sstore.get(sid) is None:
+        raise HTTPException(status_code=404, detail=f"Strategy id={sid} 不存在")
+    if not inspect(sstore._engine).has_table("forward_days"):
+        return []
+    store = ForwardRecordStore(read_engine=sstore._engine)
+    return [{"decision_date": r["decision_date"], "outcome_date": r["outcome_date"],
+             "status": r["performance_status"], "missing": r["performance_missing"],
+             "broker_return": r["net_return"]["broker"] if r["net_return"] else None,
+             "pending_revision_ids": r["pending_revision_ids"]}
+            for r in store.formal_performance(sid)]
+
+
 @router.post("/strategies/{sid}/approve", tags=["Strategy"])
 def strategy_approve(sid: int, req: StrategyDecisionRequest = StrategyDecisionRequest(),
                      sstore=Depends(get_strategy_store),
@@ -1849,10 +1866,12 @@ def execution_reconcile_accept(req: ExecActionRequest,
     """人工确认对账差异：以券商当前状态为新的可信基准（写审计日志）。"""
     from app.core.data_engine.market_calendar import CalendarUnavailable
     from app.core.execution.broker_gateway import BrokerError
-    from app.core.execution.order_manager import OrderManager
+    from app.core.execution.order_manager import OrderManager, ReconcileConflict
     gw = _open_gateway(factory)
     try:
         return OrderManager.from_settings(gw).accept_discrepancies(req.actor, req.reason).to_dict()
+    except ReconcileConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except BrokerError as exc:
         raise HTTPException(status_code=502, detail=f"券商调用失败：{exc}")
     except CalendarUnavailable as exc:
@@ -1929,7 +1948,7 @@ def kill_switch_confirm(req: KillSwitchConfirmRequest,
 @router.get("/execution/fidelity", tags=["Execution"])
 def execution_fidelity(start: str = Query(...), end: str = Query(...),
                        loader=Depends(get_open_price_loader)) -> dict:
-    """Phase 12.3 保真度：内部模拟（收盘成交）vs moomoo 纸交易（次日开盘成交）。"""
+    """Phase 12.3 保真度：模拟与券商纸单按冻结委托的决策日、标的和方向配对。"""
     from app.core.execution.fidelity import fidelity_from_stores
     try:
         s, e = pd.Timestamp(start), pd.Timestamp(end)

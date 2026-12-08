@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { isAxiosError } from 'axios'
 import {
   Power, RefreshCw, ShieldAlert, ShieldCheck, ListOrdered, Scale, Activity, AlertTriangle,
 } from 'lucide-react'
@@ -11,19 +12,18 @@ import type { ExecutionStatus, ExecFillRow, ExecOrderRow, FidelityReport, Fideli
 /**
  * FE-12 (Phase 12): 执行监控 —— moomoo **纸交易**账户的持仓 / 订单 / 成交、
  * 本地账本 vs 券商的对账差、下单前风控拦单、一键全平（两步确认）、
- * 以及"内部模拟（收盘成交）vs 纸交易（次日开盘成交）"保真度对比。
+ * 以及"内部模拟与券商实际回报"保真度对比。
  *
  * 前端只读 + 人工动作；所有数字直接来自 /api/execution/*，不做任何推断或装饰。
  */
 
 function num(v: unknown, d = 2, dash = '—'): string {
-  const n = typeof v === 'number' ? v : Number(v)
-  return Number.isFinite(n) ? n.toFixed(d) : dash
+  return typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : dash
 }
 
-/** 成交相对决策日收盘的滑点（bps，正 = 比模拟账本更差）。 */
+/** 成交相对订单参考价的滑点（bps，正 = 相对参考价更差）。 */
 export function slippageBps(f: Pick<ExecFillRow, 'qty' | 'price' | 'ref_price'>): number {
-  if (!(f.ref_price > 0) || f.qty === 0) return NaN
+  if (![f.price, f.ref_price, f.qty].every(Number.isFinite) || f.price <= 0 || f.ref_price <= 0 || f.qty === 0) return NaN
   const s = f.qty > 0 ? 1 : -1
   return s * (f.price - f.ref_price) / f.ref_price * 1e4
 }
@@ -162,10 +162,12 @@ function AcceptDialog({ onClose, onDone }: { onClose: () => void; onDone: (msg: 
     if (!ok) return
     setBusy(true); setErr(null)
     try {
-      await apiAcceptReconcile(actor.trim(), reason.trim())
-      onDone('已按券商当前状态重建可信基准')
+      const { data } = await apiAcceptReconcile(actor.trim(), reason.trim())
+      if (data.status === 'accepted') onDone('已按券商当前状态重建可信基准')
+      else setErr('对账未确认，请刷新后核对券商记录')
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e))
+      const detail = isAxiosError(e) ? e.response?.data?.detail : undefined
+      setErr(typeof detail === 'string' ? detail : e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
@@ -242,16 +244,21 @@ export default function ExecutionPanel() {
   const [fid, setFid]         = useState<FidelityReport | null>(null)
   const [fidRange, setFidRange] = useState({ start: isoDaysAgo(30), end: isoDaysAgo(0) })
 
+  const request = useRef<symbol | null>(null)
   const refresh = useCallback(async () => {
+    const id = Symbol()
+    request.current = id
     try {
       const r = await apiFetchExecutionStatus()
+      if (id !== request.current) return
       setSt(r.data); setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      if (id !== request.current) return
+      setSt(null); setError(e instanceof Error ? e.message : String(e))
     }
   }, [])
 
-  useEffect(() => { refresh() }, [refresh])
+  useEffect(() => { refresh(); return () => { request.current = null } }, [refresh])
 
   const reconcile = async () => {
     setBusy(true); setNotice(null)
@@ -269,9 +276,9 @@ export default function ExecutionPanel() {
   const loadFidelity = async () => {
     try {
       const r = await apiFetchFidelity(fidRange.start, fidRange.end)
-      setFid(r.data); setError(null)
+      setFid(r.data)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setFid(null); setError(e instanceof Error ? e.message : String(e))
     }
   }
 
@@ -291,7 +298,7 @@ export default function ExecutionPanel() {
         <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-900/50 text-sky-300">SIMULATE</span>
         <span data-testid="exec-mode" className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
           st?.mode === 'moomoo_paper' ? 'bg-emerald-900/60 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
-          {st?.mode === 'moomoo_paper' ? '自动下单：开' : `自动下单：关（${st?.mode ?? '…'}）`}
+          {st?.mode === 'moomoo_paper' ? '执行模式：模拟账户（下单须通过许可与风控）' : st ? `执行模式：${st.mode}` : '执行状态待核对'}
         </span>
         <button onClick={reconcile} disabled={busy}
           className="ml-auto flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-slate-800 text-slate-200 hover:bg-slate-700 disabled:opacity-40">
@@ -305,12 +312,25 @@ export default function ExecutionPanel() {
       {error && <div className="px-3 py-2 rounded bg-rose-950/40 text-[11px] text-rose-400">{error}</div>}
       {notice && <div className="px-3 py-2 rounded bg-slate-900 text-[11px] text-slate-300">{notice}</div>}
 
+      {st && <Card title="运行许可与盘中巡检" icon={ShieldCheck}>
+        <div className="text-[11px] text-slate-300">
+          许可记录 · {st.permit?.corrupt ? '记录损坏' : st.permit?.mode === 'unattended' ? '无人值守'
+            : st.permit?.mode === 'supervised' ? '人工监督' : st.permit ? '尚无许可' : '待核对'}
+          {st.permit?.expires_at && ' · 到期 ' + st.permit.expires_at}
+        </div>
+        <div className="text-[11px] text-slate-300">盘中巡检 · {st.watchdog
+          ? st.watchdog.enabled ? '已配置开启' : '已关闭' : '待核对'}</div>
+        {st.watchdog?.enabled && <div className="text-[11px] text-slate-400">
+          {st.watchdog.reasons.join(' · ') || '最近一拍通过时效与行情核查'}
+        </div>}
+      </Card>}
+
       {/* 全平熔断 */}
       <Card title="一键全平（kill switch）" icon={Power} tone={ks?.engaged ? 'text-rose-400' : 'text-slate-400'}
-        right={ks?.engaged
+        right={!ks ? null : ks.engaged
           ? <button onClick={() => setDialog('reset')} className="text-[11px] px-2 py-1 rounded bg-slate-800 text-slate-200">解除熔断…</button>
           : <button onClick={() => setDialog('engage')} className="text-[11px] px-2 py-1 rounded bg-rose-900/70 text-rose-200 hover:bg-rose-800">一键全平…</button>}>
-        {ks?.engaged
+        {!ks ? <div className="text-[11px] text-slate-500">熔断状态待核对</div> : ks.engaged
           ? <div data-testid="ks-engaged" className="text-[11px] text-rose-300">
               熔断已开启 · {ks.actor} · {ks.at} · {ks.reason} —— 每个周期只继续全平，不调仓
             </div>
@@ -320,17 +340,17 @@ export default function ExecutionPanel() {
       {/* 对账 */}
       <Card title="对账（本地账本 vs 券商）" icon={blocking ? ShieldAlert : ShieldCheck}
         tone={blocking ? 'text-rose-400' : 'text-emerald-400'}
-        right={blocking ? <button onClick={() => setDialog('accept')} className="text-[11px] px-2 py-1 rounded bg-amber-900/70 text-amber-200">接受差异…</button> : null}>
-        {!snap ? <div className="text-[11px] text-slate-500">尚无对账快照（执行层未运行过或券商未连通）。</div> : (
+        right={blocking && snap.status !== 'unstable' && !snap.discrepancies.some(d => d.reason === 'duplicate_remark') ? <button onClick={() => setDialog('accept')} className="text-[11px] px-2 py-1 rounded bg-amber-900/70 text-amber-200">接受差异…</button> : null}>
+        {!st ? '快照待核对' : !snap ? <div className="text-[11px] text-slate-500">尚无对账快照（执行层未运行过或券商未连通）。</div> : (
           <div className="space-y-2">
             <div className="flex items-center gap-3 text-[11px]">
               <span data-testid="snap-status" className={`px-1.5 py-0.5 rounded font-semibold ${SNAP_TONE[snap.status] ?? 'bg-slate-800 text-slate-300'}`}>{snap.status}</span>
-              <span className="text-slate-400">市场日 {snap.market_date}</span>
+              <span className="text-slate-400">市场日 {snap.market_date} · 采集时间 {snap.taken_at}</span>
               <span className="text-slate-400">总资产 ${num(snap.total_assets)}</span>
               <span className="text-slate-400">现金 ${num(snap.cash)}</span>
               <span className="text-slate-400">买入力 ${num(snap.power)}</span>
             </div>
-            {blocking && <div className="text-[11px] text-rose-300">对账不干净 —— 交易周期<b>不会下单</b>，直到人工核对并接受。</div>}
+            {blocking && <div className="text-[11px] text-rose-300">对账不干净 —— 交易周期<b>不会下单</b>，请先核对券商记录，再重新对账。</div>}
             {snap.discrepancies.length > 0 && (
               <table className="w-full text-[10px]" data-testid="discrepancies">
                 <thead><tr><Th>标的 / 订单</Th><Th>账本推算</Th><Th>券商</Th><Th>说明</Th></tr></thead>
@@ -339,7 +359,7 @@ export default function ExecutionPanel() {
                     <Td>{String(d.ticker ?? d.client_id ?? '')}</Td>
                     <Td>{d.expected !== undefined ? num(d.expected, 0) : '—'}</Td>
                     <Td>{d.broker !== undefined ? num(d.broker, 0) : '—'}</Td>
-                    <Td tone="text-amber-300">{d.status ? `在途单找不到（${String(d.status)}）` : ''}</Td>
+                    <Td tone="text-amber-300">{d.reason === 'duplicate_remark' ? `备注重复 · 券商订单 ${Array.isArray(d.broker_order_ids) ? d.broker_order_ids.join('、') : '待核对'}` : String(d.reason ?? d.status ?? '')}</Td>
                   </tr>))}
                 </tbody>
               </table>
@@ -351,13 +371,13 @@ export default function ExecutionPanel() {
 
       {/* 持仓 */}
       <Card title="券商持仓" icon={ListOrdered}>
-        {positions.length === 0 ? <div className="text-[11px] text-slate-500">（空仓）</div> : (
+        {positions.length === 0 ? <div className="text-[11px] text-slate-500">{snap ? '（空仓）' : '持仓待核对'}</div> : (
           <table className="w-full text-[10px]" data-testid="positions">
             <thead><tr><Th>标的</Th><Th>股数</Th><Th>现价</Th><Th>市值</Th><Th>权重</Th></tr></thead>
             <tbody>{positions.map(([tk, p]) => (
               <tr key={tk}>
                 <Td>{tk}</Td><Td>{p.qty}</Td><Td>{num(p.price)}</Td><Td>{num(p.market_val)}</Td>
-                <Td>{total > 0 ? `${num(p.market_val / total * 100, 1)}%` : '—'}</Td>
+                <Td>{total > 0 && Number.isFinite(p.market_val) ? `${num(p.market_val / total * 100, 1)}%` : '—'}</Td>
               </tr>))}
             </tbody>
           </table>
@@ -365,14 +385,14 @@ export default function ExecutionPanel() {
       </Card>
 
       {/* 订单 */}
-      <Card title="在途订单" icon={ListOrdered}><OrdersTable rows={st?.open_orders ?? []} testid="open-orders" /></Card>
-      <Card title="近期订单（含下单前风控拦单）" icon={ListOrdered}><OrdersTable rows={st?.recent_orders ?? []} testid="recent-orders" /></Card>
+      <Card title="在途订单" icon={ListOrdered}>{st ? <OrdersTable rows={st.open_orders} testid="open-orders" /> : '订单待核对'}</Card>
+      <Card title="近期订单（含下单前风控拦单）" icon={ListOrdered}>{st ? <OrdersTable rows={st.recent_orders} testid="recent-orders" /> : '订单待核对'}</Card>
 
       {/* 成交 */}
-      <Card title="近期成交（vs 决策日收盘 = 模拟账本成交价）" icon={Activity}>
-        {(st?.recent_fills ?? []).length === 0 ? <div className="text-[11px] text-slate-500">（无）</div> : (
+      <Card title="近期成交（调仓参考决策日收盘，全平参考券商报价）" icon={Activity}>
+        {!st ? '成交记录待核对' : st.recent_fills.length === 0 ? <div className="text-[11px] text-slate-500">（无）</div> : (
           <table className="w-full text-[10px]" data-testid="fills">
-            <thead><tr><Th>决策日</Th><Th>成交日</Th><Th>标的</Th><Th>数量</Th><Th>成交价</Th><Th>决策日收盘</Th><Th>滑点 bps</Th></tr></thead>
+            <thead><tr><Th>决策日</Th><Th>成交日</Th><Th>标的</Th><Th>数量</Th><Th>成交价</Th><Th>订单参考价</Th><Th>滑点 bps</Th></tr></thead>
             <tbody>{(st?.recent_fills ?? []).map((f, i) => {
               const s = slippageBps(f)
               return (
@@ -388,7 +408,7 @@ export default function ExecutionPanel() {
       </Card>
 
       {/* 保真度 */}
-      <Card title="保真度：内部模拟（收盘成交）vs moomoo 纸交易（次日开盘成交）" icon={Scale}
+      <Card title="保真度：冻结委托的模拟成交与券商成交" icon={Scale}
         right={
           <div className="flex items-center gap-1">
             <input aria-label="开始日期" type="date" value={fidRange.start}
@@ -420,7 +440,7 @@ export default function ExecutionPanel() {
 
       {/* 审计 */}
       <Card title="审计日志" icon={ShieldCheck}>
-        {(st?.events ?? []).length === 0 ? <div className="text-[11px] text-slate-500">（无）</div> : (
+        {!st ? '审计记录待核对' : st.events.length === 0 ? <div className="text-[11px] text-slate-500">（无）</div> : (
           <ul className="text-[10px] space-y-0.5">
             {(st?.events ?? []).map((e, i) => (
               <li key={i} className="font-mono text-slate-400">{e.at} · {e.kind} · {e.actor} · {e.reason}</li>

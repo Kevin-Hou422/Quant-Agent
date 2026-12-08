@@ -64,6 +64,7 @@ def test_crash_after_the_broker_accepted_with_delayed_visibility_never_resubmits
     e.es.mark_attempting(o.client_id)
     e.ctx.hide_new_orders = True                       # 刚收的单还查不到
     e.gw.place(OrderRequest(o.client_id, o.ticker, o.side, o.qty, o.limit_price))
+    e.ctx.open_session({"AAA": 50.0}, ratio=0.5)
     rep = _cycle(e, D1)                                # 同日重启重跑
     assert _count(e, "US.AAA") == 1, "券商已收单、只是暂不可见 —— 却被判成未提交又下了一张"
     assert o.client_id in {a["client_id"] for a in rep.reconcile["awaiting_confirmation"]}
@@ -112,6 +113,13 @@ def test_duplicate_remarks_at_the_broker_block_trading(tmp_path):
     rep = _cycle(e, D1)
     assert rep.reconcile["status"] == "unresolved" and rep.blocked == "reconcile_unresolved"
     dup = [u for u in rep.reconcile["unresolved"] if u.get("reason") == "duplicate_remark"]
+    assert e.es.get(o.client_id).dealt_qty == 0
+    assert all(f.client_id != o.client_id for f in e.es.fills())
+    from app.core.execution.order_manager import ReconcileConflict
+    with pytest.raises(ReconcileConflict, match="备注重复"):
+        e.om.accept_discrepancies("operator", "checked")
+    assert e.es.latest_snapshot().status == "unresolved"
+    assert all(ev.kind != "reconcile_accepted" for ev in e.es.events())
     assert dup and dup[0]["client_id"] == o.client_id and len(dup[0]["broker_order_ids"]) == 2
 
 

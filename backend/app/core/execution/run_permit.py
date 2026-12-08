@@ -34,10 +34,13 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Annotated, Callable, List, Literal, Optional
+
+from pydantic import AwareDatetime, BaseModel, Field, TypeAdapter
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +48,34 @@ MODES = ("supervised", "unattended")
 STATE_KEY = "run_permit"
 MAX_SUPERVISED = timedelta(hours=24)
 MAX_UNATTENDED = timedelta(days=7)
+
+
+class _StoredPermit(BaseModel):
+    account: Annotated[int, Field(gt=0)]
+    issued_at: AwareDatetime
+    expires_at: AwareDatetime
+    code_version: str
+    price_source: str
+
+
+class _SupervisedPermit(_StoredPermit):
+    mode: Literal["supervised"]
+    max_order_notional: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+
+
+class _EvidenceBinding(BaseModel):
+    path: Annotated[str, Field(min_length=1)]
+    sha256: Annotated[str, Field(min_length=1)]
+    waived: dict[str, str] = Field(default_factory=dict)
+
+
+class _UnattendedPermit(_StoredPermit):
+    mode: Literal["unattended"]
+    spec_hash: Annotated[str, Field(min_length=1)]
+    acceptance_evidence: _EvidenceBinding
+
+
+_PERMIT = TypeAdapter(Annotated[_SupervisedPermit | _UnattendedPermit, Field(discriminator="mode")])
 
 
 class PermitRefused(ValueError):
@@ -129,7 +160,7 @@ def issue(store, *, mode: str, actor: str, reason: str, account: int, hours: flo
         raise PermitRefused(f"模式只能是 {MODES}")
     if not str(actor or "").strip() or not str(reason or "").strip():
         raise PermitRefused("签发许可要写明操作人和理由")
-    if not int(account or 0):
+    if type(account) is not int or account <= 0:
         raise PermitRefused("要写明账户 id（不接受 0 = 自动取第一个）")
     life = timedelta(hours=float(hours))
     cap = MAX_SUPERVISED if mode == "supervised" else MAX_UNATTENDED
@@ -141,7 +172,7 @@ def issue(store, *, mode: str, actor: str, reason: str, account: int, hours: flo
               "price_source": str(getattr(settings, "price_source", "")),
               "max_order_notional": None, "spec_hash": "", "acceptance_evidence": None}
     if mode == "supervised":
-        if not float(max_order_notional or 0) > 0:
+        if not math.isfinite(float(max_order_notional or 0)) or not float(max_order_notional or 0) > 0:
             raise PermitRefused("人工联调许可要写明单笔金额上限")
         permit["max_order_notional"] = float(max_order_notional)
     else:
@@ -177,14 +208,36 @@ def revoke(store, *, actor: str, reason: str) -> None:
 
 
 def current(store) -> Optional[dict]:
-    raw = store.get_state(STATE_KEY)
+    return parse_permit(store.get_state(STATE_KEY))
+
+
+def parse_permit(raw: Optional[str]) -> Optional[dict]:
+    """核对持久化许可的结构；保留原始签发字段供审计。"""
     if not raw:
         return None
     try:
+        _PERMIT.validate_json(raw, strict=True)
         return json.loads(raw)
     except (TypeError, ValueError) as exc:
         logger.error("[permit] 运行许可记录解析失败 → 按损坏处理（不新增风险）: %s", exc)
         return {"mode": "", "corrupt": True}
+
+
+def time_problem(p: dict, now: datetime) -> str:
+    try:
+        start = datetime.fromisoformat(p["issued_at"])
+        end = datetime.fromisoformat(p["expires_at"])
+    except (TypeError, ValueError) as exc:
+        logger.error("[permit] 许可起止时间格式错误: %s", exc)
+        return "许可的起止时间格式错误"
+    cap = MAX_SUPERVISED if p["mode"] == "supervised" else MAX_UNATTENDED
+    if end - start > cap:
+        return "许可有效期超过该模式上限"
+    if now < start:
+        return "许可尚未生效"
+    if now >= end:
+        return f"许可已于 {p['expires_at']} 过期"
+    return ""
 
 
 def evaluate(store, *, account: Optional[int], settings=None, now: Optional[datetime] = None,
@@ -201,8 +254,9 @@ def evaluate(store, *, account: Optional[int], settings=None, now: Optional[date
     if p.get("corrupt") or p.get("mode") not in MODES:
         return PermitDecision(False, reasons=["运行许可记录损坏 / 模式不认识"])
     why: List[str] = []
-    if now >= datetime.fromisoformat(p["expires_at"]):
-        why.append(f"许可已于 {p['expires_at']} 过期")
+    problem = time_problem(p, now)
+    if problem:
+        why.append(problem)
     if account is None or int(account) != int(p["account"]):
         why.append(f"账户变了：许可给的是 {p['account']}，现在连的是 {account}")
     cur_code = code if code is not None else code_version()

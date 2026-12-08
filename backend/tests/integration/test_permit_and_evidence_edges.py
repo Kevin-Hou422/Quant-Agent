@@ -287,6 +287,35 @@ def test_a_corrupt_permit_record_is_reported_as_corrupt_and_blocks(tmp_path):
     assert d.allowed is False and d.reasons == ["运行许可记录损坏 / 模式不认识"]
 
 
+@pytest.mark.parametrize("field,value", [
+    ("account", True), ("account", str(ACC)), ("account", -1), ("issued_at", "bad"), ("expires_at", "2026-12-01T12:00:00"),
+    ("max_order_notional", None), ("max_order_notional", float("inf")), ("max_order_notional", 0),
+    ("mode", "unattended"),
+])
+def test_damaged_binding_blocks_runtime(tmp_path, field, value):
+    e = _guarded(tmp_path)
+    p = _supervised(e)
+    p[field] = value
+    e.es.set_state(rp.STATE_KEY, json.dumps(p))
+    assert not rp.evaluate(e.es, account=ACC, settings=e.settings, now=e.clock()).allowed
+
+
+def test_permit_dates_and_budget_at_the_boundaries(tmp_path):
+    e = _guarded(tmp_path)
+    for bad_cap in [float("inf"), float("nan")]:
+        with pytest.raises(rp.PermitRefused):
+            _supervised(e, cap=bad_cap)
+    for account in [0, -1, True]:
+        with pytest.raises(rp.PermitRefused):
+            _supervised(e, account=account)
+    now = e.clock()
+    p = _supervised(e, hours=24)
+    assert rp.time_problem(p, now) == ""
+    assert rp.time_problem(p, now - timedelta(microseconds=1)) == "许可尚未生效"
+    p["expires_at"] = (now + timedelta(hours=24, microseconds=1)).isoformat()
+    assert "超过" in rp.time_problem(p, now)
+
+
 def test_the_command_line_needs_hours_and_prints_readable_chinese(tmp_path, capsys):
     from app.tasks import run_permit as cli
     db = (tmp_path / "e.db").as_posix()
@@ -305,14 +334,14 @@ def test_the_command_line_needs_hours_and_prints_readable_chinese(tmp_path, caps
 PROVEN_EQUIVALENT = {
     "app/core/execution/run_permit.py ×1 — L162 `json.dumps(permit, ensure_ascii=False)` -> True（写进执行库的许可）":
         "两种写法只差非 ASCII 字符是否转义成 \\uXXXX；读回来的对象逐字段相同。这条状态只经两处读取："
-        "run_permit.current() 与 go_no_go 的 _json，都是 json.loads，不看原文。"
+        "run_permit.current() 与 go_no_go 共用 parse_permit，按 JSON 字段核验。"
         "见 test_the_stored_permit_is_only_read_back_through_json。",
 }
 
 
-def test_the_stored_permit_is_only_read_back_through_json():
+def test_the_stored_permit_is_only_read_back_through_json(tmp_path):
     from pathlib import Path
-    permit = {"reason": "联调 ✓", "actor": "操作人", "account": ACC}
+    permit = dict(_supervised(_guarded(tmp_path)), reason="联调 ✓", actor="操作人")
     assert json.loads(json.dumps(permit, ensure_ascii=True)) == json.loads(json.dumps(permit, ensure_ascii=False))
 
     import inspect
@@ -326,10 +355,10 @@ def test_the_stored_permit_is_only_read_back_through_json():
                      if re.search(other, p.read_text(encoding="utf-8")))
     assert readers == ["tools/ops/go_no_go.py"], readers
     gng = (backend / "tools" / "ops" / "go_no_go.py").read_text(encoding="utf-8")
-    uses = re.findall(r"""(.{0,30})\.get\(['"]run_permit['"]\)""", gng)
-    assert uses and all("_json(" in pre for pre in uses), uses
-    from tools.ops import go_no_go
-    assert go_no_go._json(json.dumps(permit, ensure_ascii=True)) == go_no_go._json(json.dumps(permit))
+    uses = re.findall(r"""(.*)\.get\(['"]run_permit['"]\)""", gng)
+    assert uses and all("parse_permit(" in pre for pre in uses), uses
+    for ascii_only in (True, False):
+        assert rp.parse_permit(json.dumps(permit, ensure_ascii=ascii_only)) == permit
 
 
 def test_every_survivor_has_a_written_proof():

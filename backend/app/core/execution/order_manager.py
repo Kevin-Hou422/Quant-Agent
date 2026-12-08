@@ -125,6 +125,10 @@ def freshness_problem(decision_date: date, now: datetime) -> str:
 # 报告
 # ---------------------------------------------------------------------------
 
+class ReconcileConflict(RuntimeError):
+    """当前券商读数无法建立人工确认基线。"""
+
+
 @dataclass
 class ReconcileReport:
     market_date:   str
@@ -388,7 +392,7 @@ class OrderManager:
         q, pos, acct, stable = self._stable_read(self._query_since(market_date))
         if accept and not stable:
             # 盘中成交进行中时把券商状态立成基准，基准本身就和成交记录对不上
-            raise RuntimeError("券商读数不稳定（盘中成交进行中），不能作为新基准 —— 请稍后再接受")
+            raise ReconcileConflict("券商读数不稳定（盘中成交进行中），不能作为新基准 —— 请稍后再接受")
 
         # remark 只是券商侧的备注，**不保证唯一**（官方文档没有任何去重承诺）。同一 remark
         # 出现在两张券商订单上 = 重复下单已经发生：不能用 dict 静默覆盖成一张，必须阻断等人看。
@@ -405,6 +409,8 @@ class OrderManager:
         unresolved: List[dict] = [
             {"client_id": cid, "reason": "duplicate_remark", "broker_order_ids": sorted(ids)}
             for cid, ids in sorted(dupes.items())]
+        if accept and dupes:
+            raise ReconcileConflict(f"券商订单备注重复，请先核对订单：{sorted(dupes)}")
         awaiting: List[dict] = []
 
         # 1) 本地在途单：在券商侧找得到 → 交给第 2 步落账；找不到 → 判定
@@ -445,6 +451,8 @@ class OrderManager:
         # 2) 我方订单的成交增量落账（本地没有的 → 补登）
         fills, adopted = [], []
         for cid, bo in own.items():
+            if cid in dupes:
+                continue
             if self.store.get(cid) is None:
                 meta = parse_client_id(cid) or {}
                 self.store.adopt_broker_order(
@@ -1071,10 +1079,16 @@ def _missing_order(row):
 
 def execution_status(store: Optional[ExecutionStore] = None) -> dict:
     from app.config import settings
+    from app.core.execution.intraday_watchdog import blocking_reasons
+    from app.core.execution.run_permit import current
     store = store or ExecutionStore()
     snap = store.latest_snapshot()
+    permit = current(store) or {}
     return {
         "mode": settings.execution_mode,
+        "permit": {k: permit.get(k) for k in ("mode", "expires_at", "corrupt")},
+        "watchdog": {"enabled": settings.intraday_watchdog_enabled,
+                     "reasons": blocking_reasons(store, interval_s=settings.intraday_watchdog_interval_s)},
         "kill_switch": store.kill_switch(),
         "last_snapshot": None if snap is None else {
             "taken_at": snap.taken_at.isoformat(timespec="seconds"),

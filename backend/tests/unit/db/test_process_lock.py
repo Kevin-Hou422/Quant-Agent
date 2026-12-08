@@ -62,6 +62,22 @@ def test_another_process_cannot_take_a_held_lock(tmp_path):
     assert describe(lock) == (False, "空闲")
 
 
+def test_first_contender_waits_for_the_owner_of_an_empty_lock(tmp_path):
+    from app.db.process_lock import _os_unlock, _try_os_lock
+    lock = tmp_path / "empty.lock"
+    with lock.open("w+b") as holder:
+        assert _try_os_lock(holder.fileno())
+        try:
+            with pytest.raises(ProcessLockTimeout):
+                with process_lock(lock, timeout_s=0):
+                    pytest.fail("第二个持有者进入了临界区")
+            assert lock.stat().st_size == 0
+        finally:
+            _os_unlock(holder.fileno())
+    with process_lock(lock):
+        assert lock.stat().st_size == 1
+
+
 def test_a_killed_holder_does_not_leave_the_lock_stuck(tmp_path):
     lock, ready, release = tmp_path / "b.lock", tmp_path / "ready", tmp_path / "release"
     proc = _hold_in_subprocess(lock, ready, release)

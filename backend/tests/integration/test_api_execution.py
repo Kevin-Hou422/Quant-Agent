@@ -49,6 +49,27 @@ def test_status_on_a_fresh_store(api):
     assert body["last_snapshot"] is None and body["open_orders"] == []
 
 
+def test_readiness_status_projects_only_permit_fields_and_current_watchdog_checks(api, monkeypatch):
+    from app.config import settings
+    from app.core.execution import run_permit
+    from app.db.execution_store import ExecutionStore
+    client, ctx, _ = api
+    monkeypatch.setattr(settings, "intraday_watchdog_enabled", True)
+    store = ExecutionStore()
+    try:
+        run_permit.issue(store, mode="supervised", account=123, hours=1, max_order_notional=5,
+                         actor="operator", reason="check", code="test", settings=settings)
+        body = client.get("/api/execution/status").json()
+        assert body["permit"] == {"mode": "supervised", "expires_at": run_permit.current(store)["expires_at"],
+                                  "corrupt": None}
+        assert body["watchdog"]["enabled"] and any("尚无记录" in r for r in body["watchdog"]["reasons"])
+        store.set_state(run_permit.STATE_KEY, "[1]")
+        assert client.get("/api/execution/status").json()["permit"]["corrupt"] is True
+        assert not ctx.calls_of("place_order")
+    finally:
+        store._engine.dispose()
+
+
 def test_reconcile_endpoint_returns_broker_truth(api):
     client, ctx, _ = api
     r = client.post("/api/execution/reconcile")

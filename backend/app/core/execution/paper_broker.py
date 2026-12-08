@@ -144,6 +144,7 @@ class PaperBroker:
         pre_w = drift_weights(prev_w, on_chg)
         tgt = (target_w.reindex(tickers).fillna(0.0).to_numpy(dtype=float) if target_w is not None
                else pre_w.copy())
+        plan = None
         rejected, resized = {}, set()
         if target_w is not None and self.initial_capital > 0:
             # 昨收冻结的委托（2026-10-25 审计 R1）：数量在昨收按 v_prev 与昨收参考价冻结，不按开盘市值重新解释
@@ -232,7 +233,13 @@ class PaperBroker:
             gross_ret=gross_ret, net_ret=net_ret,
             cost_bps=(cost_ret + borrow_ret) * 1e4, equity=equity_new,
         )
-        self.store.record_day(alpha_id, date, positions, fills, pnl)
+        sim_orders = []
+        if plan is not None and decision_date is not None:
+            for i in np.flatnonzero(plan.signed_qty):
+                sim_orders.append({"ticker": tickers[i], "decision_date": _as_date(decision_date),
+                                   "ref_price": float(p_prev[i]), "signed_qty": float(plan.signed_qty[i]),
+                                   "filled_qty": float(delta[i] * pv / o_eff[i])})
+        self.store.record_day(alpha_id, date, positions, fills, pnl, sim_orders=sim_orders)
         return pnl
 
     # ------------------------------------------------------------------

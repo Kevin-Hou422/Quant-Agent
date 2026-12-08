@@ -56,7 +56,7 @@ beforeEach(() => {
 })
 
 describe('slippageBps', () => {
-  it('positive means worse than the simulated close fill, for both sides', () => {
+  it('positive means a worse fill than the order reference, for both sides', () => {
     expect(slippageBps({ qty: 200, price: 50.2, ref_price: 50 })).toBeCloseTo(40, 6)
     expect(slippageBps({ qty: -50, price: 19.7, ref_price: 20 })).toBeCloseTo(150, 6)
     expect(Number.isNaN(slippageBps({ qty: 10, price: 1, ref_price: 0 }))).toBe(true)
@@ -67,7 +67,7 @@ describe('ExecutionPanel — data binding', () => {
   it('renders broker state from the status endpoint', async () => {
     render(<ExecutionPanel />)
     await waitFor(() => expect(screen.getByTestId('snap-status')).toHaveTextContent('clean'))
-    expect(screen.getByTestId('exec-mode')).toHaveTextContent('自动下单：开')
+    expect(screen.getByTestId('exec-mode')).toHaveTextContent('下单须通过许可与风控')
     const pos = screen.getByTestId('positions')
     expect(pos).toHaveTextContent('AAA')
     expect(pos).toHaveTextContent('10200.00')
@@ -92,6 +92,39 @@ describe('ExecutionPanel — data binding', () => {
     expect(d).toHaveTextContent('AAA')
     expect(d).toHaveTextContent('400')
     expect(screen.getByText('接受差异…')).toBeInTheDocument()
+  })
+})
+
+describe('ExecutionPanel — unavailable and ambiguous records', () => {
+  it('keeps an unavailable account distinct from an empty account', async () => {
+    api.apiFetchExecutionStatus.mockRejectedValue(new Error('status offline'))
+    render(<ExecutionPanel />)
+    expect(await screen.findByText('status offline')).toBeInTheDocument()
+    expect(screen.getByText('持仓待核对')).toBeInTheDocument()
+    expect(screen.getByText('成交记录待核对')).toBeInTheDocument()
+    expect(screen.queryByText('（空仓）')).not.toBeInTheDocument()
+    expect(screen.queryByText('一键全平…')).not.toBeInTheDocument()
+  })
+
+  it('labels a recorded permit separately from watchdog readiness', async () => {
+    api.apiFetchExecutionStatus.mockResolvedValue({ data: { ...STATUS,
+      permit: { mode: 'supervised', expires_at: '2025-03-04T23:00:00Z', corrupt: null },
+      watchdog: { enabled: true, reasons: ['盘中巡检记录已过期'] },
+    } })
+    render(<ExecutionPanel />)
+    expect(await screen.findByText(/许可记录 · 人工监督/)).toHaveTextContent('2025-03-04T23:00:00Z')
+    expect(screen.getByText('盘中巡检记录已过期')).toBeInTheDocument()
+  })
+
+  it('shows both broker orders and withholds acceptance of duplicate remarks', async () => {
+    api.apiFetchExecutionStatus.mockResolvedValue({ data: { ...STATUS, last_snapshot: {
+      ...STATUS.last_snapshot, status: 'unresolved', discrepancies: [
+        { client_id: 'qa1', reason: 'duplicate_remark', broker_order_ids: ['102', '103'] },
+      ],
+    } } })
+    render(<ExecutionPanel />)
+    expect(await screen.findByText(/102、103/)).toBeInTheDocument()
+    expect(screen.queryByText('接受差异…')).not.toBeInTheDocument()
   })
 })
 

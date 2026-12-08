@@ -13,6 +13,15 @@ export interface StrategyDecisionItem {
 }
 
 // ── FE-TR: 交易现实面板 ───────────────────────────────────────────────────
+export interface ForwardPerformanceDay {
+  decision_date: string
+  outcome_date: string
+  status: string
+  missing: string[]
+  broker_return: number | null
+  pending_revision_ids: number[]
+}
+
 export interface TradingStatus {
   price_source: string
   same_source:  boolean          // 研究/执行是否同源（moomoo）
@@ -60,7 +69,17 @@ export interface PortfolioDiagnostic {
   strategy_decay?:  { reason: string; rolling_mean_ic: number } | null
   t3?:              { mode: string; buying_power: number; n_positions: number } | null
   trading_context?: TradingContextSummary | null
-  execution?:       Record<string, unknown> | null   // Phase 12 执行层报告
+  execution?: {
+    mode?: string; blocked?: string; error?: string
+    n_submitted?: number; n_gate_rejected?: number; n_submit_errors?: number
+    gate?: { halted?: string } | null
+    risk_cleanup?: { unconfirmed?: string[]; unknown_submission?: string[]; errors?: unknown[] } | null
+  } | null
+  ca_quarantined?: string[]
+  risk_attribution?: {
+    factor_share?: number; total_var?: number; styles_missing?: string[]
+    styles_missing_reason?: Record<string, string>; exposures?: Record<string, number>
+  } | null
 }
 
 // ── FE-12: 执行监控（Phase 12 moomoo 纸交易）─────────────────────────────
@@ -113,6 +132,8 @@ export interface KillSwitchState {
 }
 
 export interface ExecutionStatus {
+  permit?: { mode: string | null; expires_at: string | null; corrupt: boolean | null }
+  watchdog?: { enabled: boolean; reasons: string[] }
   mode:          string
   kill_switch:   KillSwitchState
   last_snapshot: ExecSnapshotView | null

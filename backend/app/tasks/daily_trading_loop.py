@@ -1067,7 +1067,8 @@ def _step_args(weights: pd.DataFrame, prices_f: pd.DataFrame, adv_df: pd.DataFra
     开 / 高 / 低用今天的。第一天只决策、不成交（target_w=None）。
     """
     prev = t - 1 if t > 0 else t
-    return dict(target_w=weights.iloc[t - 1] if t > 0 else None, prices_t=prices_f.iloc[t],
+    return dict(decision_date=prices_f.index[prev] if t > 0 else None,
+                target_w=weights.iloc[t - 1] if t > 0 else None, prices_t=prices_f.iloc[t],
                 prices_prev=prices_f.iloc[prev], adv_usd=adv_df.iloc[prev], daily_vol=vol_df.iloc[prev],
                 open_t=bars["open"].iloc[t], high_t=bars["high"].iloc[t], low_t=bars["low"].iloc[t])
 

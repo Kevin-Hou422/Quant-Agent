@@ -236,7 +236,35 @@ def test_report_from_stores_reads_both_books(tmp_path):
                                          "filled_weight": 0.05, "fill_price": 50.0,
                                          "traded_weight": 0.05, "unfilled_weight": 0.0}],
                   DailyPnL(0, "2025-03-03", 0.0, 0.0, 0.0, 1.0))
-    rep = fidelity_from_stores("2025-03-01", "2025-03-05", OPEN, exec_store=es, position_store=ps)
+    # 老账本只有成交日期，不能靠同日同标的补配。
+    def report():
+        return fidelity_from_stores(D1, D1, OPEN, exec_store=es, position_store=ps)
+    assert report().n_matched_sim == 0
+
+    from app.core.execution.paper_broker import PaperBroker
+    from app.tasks.daily_trading_loop import _step_args
+    broker = PaperBroker(store=ps, initial_capital=10_000, limit_band_bps=100)
+    weights = pd.DataFrame({"AAA": [0.5, 0.0]}, index=OPEN.index)
+    prices = OPEN[["AAA"]]
+    bars = {"open": prices, "high": prices, "low": prices}
+    adv, vol = prices * 1e6, prices * 0 + 0.01
+    first = _step_args(weights, prices, adv, vol, bars, 0)
+    assert first["decision_date"] is None and first["target_w"] is None
+    args = _step_args(weights, prices, adv, vol, bars, 1)
+    assert args["decision_date"].date() == D1 and args["target_w"].equals(weights.iloc[0])
+    # 覆盖原日持仓再撮合：从空仓买入 100 股，跳空开盘仍用决策日 50 作参考价。
+    ps.record_day(0, D1, {}, [], DailyPnL(0, str(D1), 0, 0, 0, 1.0))
+    for _ in range(2):
+        broker.step(0, D2, **args)
+    rows = ps.sim_orders_by_decision(0, D1, D1)
+    assert [(r.signed_qty, r.filled_qty, r.date, r.ref_price) for r in rows] == [(100, 100, D2, 50.0)]
+    assert ps.fills_on(0, D2)[0].fill_price == 50.5
+    rep = report()
+    assert rep.sim_fill_ratio_median == 1
+    assert not any("唯一模拟委托" in w for w in rep.warnings)
+    assert ps.sim_orders_by_decision(1, D1, D1) == []
+    broker.step(1, D2, **{**args, "decision_date": None})
+    assert ps.sim_orders_by_decision(1, D1, D2) == []
     assert rep.n_live_orders == 1 and rep.n_matched_sim == 1 and rep.n_ref_mismatch == 0
     assert rep.total_slippage_bps["median"] == pytest.approx(120.0)
 
@@ -247,3 +275,14 @@ def test_report_from_stores_reads_both_books(tmp_path):
     es.add_intent(late, -1, date(2025, 3, 10))
     rep2 = fidelity_from_stores("2025-03-01", "2025-03-05", OPEN, exec_store=es, position_store=ps)
     assert rep2.n_live_orders == 1
+    ps.record_day(0, D2, {}, [], DailyPnL(0, str(D2), 0, 0, 0, 1.0))
+    assert report().n_matched_sim == 0
+
+
+def test_ambiguous_sim_dates_and_nonfinite_fills_do_not_enter_statistics():
+    orders = _orders([("a", D1, "AAA", "BUY", 10, 10, "FILLED", "rebalance", 50.0)])
+    fills = _fills([("a", D1, D2, "AAA", 10, np.inf, 50.0)])
+    sim = _sim([(D1, "AAA", 0.05, 0, 50), (D1, "AAA", 0.07, 0, 50)])
+    report = _report(orders, fills, sim)
+    assert report.n_matched_sim == 0 and report.n_live_fills == 0
+    assert any("唯一模拟委托" in w for w in report.warnings)

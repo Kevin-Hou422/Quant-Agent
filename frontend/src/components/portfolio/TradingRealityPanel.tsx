@@ -14,8 +14,7 @@ import type { TradingStatus, PortfolioDiagnostic } from '../../types'
  */
 
 function num(v: unknown, d = 2, dash = '—'): string {
-  const n = typeof v === 'number' ? v : Number(v)
-  return Number.isFinite(n) ? n.toFixed(d) : dash
+  return typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : dash
 }
 
 function Card({ title, icon: Icon, tone, children }: {
@@ -55,6 +54,7 @@ export default function TradingRealityPanel() {
       ])
       setStatus(s.data); setDiags(d.data); setError(null)
     } catch (e) {
+      setStatus(null); setDiags([])
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setLoading(false)
@@ -66,6 +66,7 @@ export default function TradingRealityPanel() {
   const latest = diags[0]
   const tc = latest?.trading_context ?? null
   const t3 = latest?.t3 ?? null
+  const attribution = latest?.risk_attribution
   const grade = (latest?.strategy_verdict as { paper_grade?: string } | null)?.paper_grade
 
   return (
@@ -90,8 +91,7 @@ export default function TradingRealityPanel() {
             <div className="text-rose-400/90">
               价格源为 <span className="font-mono">moomoo</span>，但 OpenD 网关
               (<span className="font-mono">{status.moomoo.host}:{status.moomoo.port}</span>) <b>未连通</b>。
-              数据摄取与每日交易循环都会失败 —— 请启动 OpenD 并登录，或临时把
-              <span className="font-mono"> PRICE_SOURCE </span>切回 yahoo。
+              请启动 OpenD 并登录，恢复连接后核对 moomoo 行情日期和运行结果。
             </div>
           </div>
         </div>
@@ -130,9 +130,9 @@ export default function TradingRealityPanel() {
               <>
                 <Row k="中位估计价差" v={`${num(tc.median_spread_bps)} bps`}
                      hint="Corwin-Schultz 从免费 H/L 估计（估计值，非实时盘口）" />
-                <Row k="中位单边成本" v={`${num(tc.median_cost_oneway_bps)} bps`}
+                <Row k="中位估算单边成本" v={`${num(tc.median_cost_oneway_bps)} bps`}
                      hint="半价差 + 佣金 + 规费" />
-                <Row k="可交易 / 可做空" v={`${tc.n_tradable ?? '—'} / ${tc.n_shortable ?? 0} 只`} />
+                <Row k="可交易 / 可做空" v={`${tc.n_tradable ?? '—'} / ${tc.n_shortable ?? '—'} 只`} />
                 <Row k="无交易带" v={num(tc.rebalance_band, 4)}
                      hint="权重漂移小于此值不调仓 —— 减换手省成本" />
                 {tc.notes?.slice(0, 2).map((n, i) => (
@@ -179,14 +179,24 @@ export default function TradingRealityPanel() {
                      tone={status.gates.experiment_mode ? 'text-amber-300' : 'text-emerald-300'} />
                 <Row k="验证门（→已验证）" v={status.gates.verify_requires_gate ? '永远要过（没有开关）' : '异常：后端未声明'}
                      tone={status.gates.verify_requires_gate ? 'text-emerald-300' : 'text-rose-300'}
-                     hint="ic_history 尚未分离回放/前向（Phase 11）前，默认不拦" />
-                <Row k="→ACTIVE 阈值" v={`≥${status.gates.min_forward_days} 前向日 · IC t>${status.gates.min_ic_tstat}`} />
+                     hint="验证按该规格预登记的设计和登记后正式前向证据判断" />
+                <Row k="新提案默认前向阈值" v={`≥${status.gates.min_forward_days} 前向日 · IC t>${status.gates.min_ic_tstat}`} />
                 <Row k="因子入池门" v={status.gates.factor_gate_mode === 'leak' ? 'leak（低门槛滤泄漏）' : 'strict（因子级严门）'} />
               </>
             ) : <span className="text-[11px] text-slate-500">—</span>}
           </Card>
         </div>
       )}
+
+      {!loading && attribution && <Card title="最近一轮风险归因" icon={ShieldCheck}>
+        <Row k="因子风险占比" v={typeof attribution.factor_share === 'number' && (attribution.total_var ?? 0) > 0
+          ? num(attribution.factor_share * 100, 1) + '%' : '—'} />
+        <Row k="缺席风格" v={attribution.styles_missing?.map(k =>
+          attribution.styles_missing_reason?.[k] ? k + '（' + attribution.styles_missing_reason[k] + '）' : k
+        ).join('、') || (Array.isArray(attribution.styles_missing) ? '无' : '待核对')} />
+        {Object.entries(attribution.exposures ?? {}).map(([factor, exposure]) =>
+          <Row key={factor} k={factor + ' 净暴露'} v={num(exposure, 4)} />)}
+      </Card>}
 
       {/* 最近运行 */}
       {!loading && diags.length > 0 && (
@@ -200,7 +210,7 @@ export default function TradingRealityPanel() {
             <table className="w-full text-[11px]">
               <thead className="bg-slate-900/60 text-slate-500">
                 <tr>
-                  {['时间', '因子', '交易日', '末净值', '换手', '带', '等级', '衰减'].map(h => (
+                  {['时间', '因子', '交易日', '末净值', '换手', '带', '等级', '衰减', '执行记录', '隔离标的'].map(h => (
                     <th key={h} className="text-left font-medium px-2 py-1.5 whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
@@ -208,6 +218,8 @@ export default function TradingRealityPanel() {
               <tbody className="divide-y divide-slate-800">
                 {diags.map(d => {
                   const g = (d.strategy_verdict as { paper_grade?: string } | null)?.paper_grade
+                  const ex = d.execution
+                  const cleanup = ex?.risk_cleanup
                   return (
                     <tr key={d.id} className="text-slate-300">
                       <td className="px-2 py-1 whitespace-nowrap text-slate-500">{d.run_at?.slice(0, 19).replace('T', ' ') ?? '—'}</td>
@@ -218,6 +230,18 @@ export default function TradingRealityPanel() {
                       <td className="px-2 py-1 font-mono">{num(d.no_trade_band, 4)}</td>
                       <td className="px-2 py-1">{g ?? '—'}</td>
                       <td className="px-2 py-1 text-[10px] text-amber-400">{d.strategy_decay ? '告警' : ''}</td>
+                      <td className="px-2 py-1">
+                        {ex ? <>
+                          {ex.error || ex.blocked || ex.gate?.halted || (ex.mode === 'off' ? '执行关闭' : '')}
+                          {typeof ex.n_submitted === 'number' && ` 已提交 ${ex.n_submitted}`}
+                          {typeof ex.n_gate_rejected === 'number' && ` 风控拒单 ${ex.n_gate_rejected}`}
+                          {Boolean(ex.n_submit_errors) && ` 提交异常 ${ex.n_submit_errors}`}
+                          {Boolean(cleanup?.unconfirmed?.length) && ' 待确认撤单 ' + cleanup?.unconfirmed?.join('、')}
+                          {Boolean(cleanup?.unknown_submission?.length) && ' 提交状态未知 ' + cleanup?.unknown_submission?.join('、')}
+                          {Boolean(cleanup?.errors?.length) && ` 清理异常 ${cleanup?.errors?.length}`}
+                        </> : '—'}
+                      </td>
+                      <td className="px-2 py-1">{d.ca_quarantined ? d.ca_quarantined.join('、') || '无' : '—'}</td>
                     </tr>
                   )
                 })}

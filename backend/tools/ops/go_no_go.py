@@ -72,6 +72,17 @@ def _item(name: str, ok: Optional[bool], detail: str, blocking: bool = True, gat
             "blocking": blocking, "gates": list(gates) if blocking else [], "detail": detail}
 
 
+def _installed_dependencies(lock: Path) -> dict:
+    from importlib import metadata
+    from tools.env.isolated_test_env import lock_drift
+    try:
+        pins = [f"{dist.metadata['Name']}=={dist.version}" for dist in metadata.distributions()]
+        drift = lock_drift(lock.read_text(encoding="utf-8"), "\n".join(pins))
+    except (OSError, ValueError, KeyError) as exc:
+        return _item("解释器依赖版本", None, f"{sys.executable}，读取失败：{exc}")
+    return _item("解释器依赖版本", not drift, f"{sys.executable}，" + ("；".join(drift) or "已核对全部锁定版本"))
+
+
 def code_items() -> List[dict]:
     from app.core.data_engine.input_identity import code_version
 
@@ -88,6 +99,7 @@ def code_items() -> List[dict]:
     return [dict(_item("固定代码提交", clean, f"HEAD {sha or 'unknown'}，运行版本 {identity}"),
                  head=sha, permit_code=identity if clean else ""),
             _item("依赖锁", lock_sha is not None, f"requirements.lock sha256 {lock_sha}"),
+            _installed_dependencies(lock),
             _item("Python", True, sys.version.split()[0], blocking=False),
             _item("部署路径与运行用户", True, f"{BACKEND}；{getpass.getuser()}", blocking=False)]
 
@@ -110,13 +122,28 @@ def _verified_item(rec: dict, forward: List[dict]) -> dict:
 
 
 def db_items(db: Path, dataset: str, settings: dict, ctx: Optional[dict] = None) -> List[dict]:
-    from app.core.alpha_engine.ic_metrics import ICM_VERSION
+    from app.core.alpha_engine import ic_metrics as icm
     from app.core.alpha_engine.validation_policy import check_frozen
     from app.core.portfolio_manager.executable_spec import spec_hash
     from tools.research.research_boundary_report import read_frozen
     ctx = ctx if ctx is not None else {}
     out: List[dict] = []
     with read_frozen(db) as (con, window):
+        ic_rows = _rows(con, """
+            WITH metadata AS (
+                SELECT ic_mean, ic_ir, CASE WHEN json_valid(ic_metrics) THEN ic_metrics END AS doc
+                FROM alpha_records
+            ), records AS (
+                SELECT ic_mean, ic_ir, json_extract(doc, '$.version') AS version,
+                       json_extract(doc, '$.status') AS status FROM metadata
+            )
+            SELECT COUNT(*) AS total, COUNT(ic_mean) AS means, COUNT(ic_ir) AS ratios,
+                   COUNT(*) FILTER (WHERE version = ? AND (
+                       (status = ? AND ic_mean IS NOT NULL) OR
+                       (status IN (?, ?) AND ic_mean IS NULL AND ic_ir IS NULL) OR
+                       status = ?
+                   )) AS documented FROM records
+        """, icm.ICM_VERSION, icm.EVALUATED, icm.NOT_COMPUTED, icm.NEVER_EVALUATED, icm.NO_PROVENANCE)
         running = _rows(con, "SELECT id, status, verdict FROM strategy_configs WHERE status IN "
                              "('integration','paper_running','verified_active','active') ORDER BY id")
         boundary = _rows(con, "SELECT * FROM frozen_boundaries WHERE dataset_key = ?", dataset)
@@ -164,8 +191,14 @@ def db_items(db: Path, dataset: str, settings: dict, ctx: Optional[dict] = None)
     reg = bool(b) and bool(str(b[0].get("actor") or "").strip() and str(b[0].get("reason") or "").strip())
     out.append(_item("研究边界已登记", reg, f"{dataset}：{b[0] if b else '没有冻结边界'}"
                      + ("" if reg else "（审计决定 5/6：先登记边界，再正式重提案）"), gates=FORMAL))
-    out.append(_item("IC 指标口径", True, f"{ICM_VERSION}（ic_mean 与 ic_ir 分列；未评估 = NULL / 明确状态）",
-                     blocking=False))
+    ic = ic_rows[0]
+    if "_error" in ic:
+        out.append(_item("IC 字段与口径记录", None, f"代码 {icm.ICM_VERSION}，库内字段读取失败：{ic['_error']}",
+                         blocking=False))
+    else:
+        out.append(_item("IC 字段与口径记录", ic["total"] == ic["documented"],
+                         f"代码 {icm.ICM_VERSION}，{ic['total']} 条因子中 {ic['documented']} 条有口径记录，"
+                         f"IC 均值与 IC-IR 各有 {ic['means']} / {ic['ratios']} 条数值", blocking=False))
     out.append(_item("读库方式", True, f"停写窗口副本 {window['window_opened_at']} → {window['window_closed_at']}",
                      blocking=False))
     return out
@@ -187,12 +220,14 @@ def _json(raw):
 
 
 def _permit(exec_db: Path) -> Optional[dict]:
-    return _json(_exec_state(exec_db).get("run_permit"))
+    from app.core.execution.run_permit import parse_permit
+    return parse_permit(_exec_state(exec_db).get("run_permit"))
 
 
 def _alive(p: dict) -> bool:
     try:
-        return datetime.fromisoformat(p["expires_at"]) > datetime.now(timezone.utc)
+        from app.core.execution.run_permit import time_problem
+        return not time_problem(p, datetime.now(timezone.utc))
     except (KeyError, TypeError, ValueError):
         return False
 
@@ -202,30 +237,33 @@ def permit_items(exec_db: Optional[Path], settings: dict, head: str, acceptance_
     """(核对项, 正式执行库里的许可)。`ctx_fault[0]` 带回执行库里的告警通道故障（通知就绪判断要用）。"""
     ctx_fault = ctx_fault if ctx_fault is not None else [None]
     out: List[dict] = []
-    if acceptance_exec_db is None:
-        out.append(_item("验收执行库与正式执行库分开", None, "没有给 --acceptance-exec-db", gates=ALL3))
-    elif exec_db is not None and Path(acceptance_exec_db).resolve() == Path(exec_db).resolve():
+    if not (acceptance_exec_db and acceptance_exec_db.is_file() and exec_db and exec_db.is_file()):
+        out.append(_item("验收执行库与正式执行库分开", None,
+                         f"需要两份现存的执行库，验收 {acceptance_exec_db} / 正式 {exec_db}", gates=ALL3))
+    elif acceptance_exec_db.samefile(exec_db):
         out.append(_item("验收执行库与正式执行库分开", False, "是同一个文件 —— 联调证据会混进正式前向", gates=ALL3))
     else:
         out.append(_item("验收执行库与正式执行库分开", True, f"验收 {acceptance_exec_db} / 正式 {exec_db}",
                          gates=ALL3))
-        ap = _permit(Path(acceptance_exec_db)) if Path(acceptance_exec_db).exists() else None
+        ap = _permit(acceptance_exec_db)
         out.append(_item("人工联调许可（验收执行库）", True,
                          (f"{ap.get('mode')}，账户 {ap.get('account')}，到期 {ap.get('expires_at')}，"
                           f"单笔上限 {ap.get('max_order_notional')}，{'有效' if _alive(ap) else '已过期'}") if ap
                          else "还没签 —— 现场第一步：run_permit issue --mode supervised --exec-db <验收执行库> …",
                          blocking=False))
-    if exec_db is None:
-        out.append(_item("正式执行库的运行许可", None, "没有给 --exec-db", gates=FORMAL))
+    if not exec_db or not exec_db.is_file():
+        out.append(_item("正式执行库的运行许可", None, f"需要现存的正式执行库：{exec_db}", gates=FORMAL))
         return out, None
     state = _exec_state(Path(exec_db))
-    p = _json(state.get("run_permit"))
+    from app.core.execution.run_permit import parse_permit
+    p = parse_permit(state.get("run_permit"))
     from app.core.execution.intraday_watchdog import blocking_reasons
-    if "intraday_watchdog_interval_s" in settings:
+    interval = settings.get("intraday_watchdog_interval_s")
+    if type(interval) is int and interval > 0:
         wd = blocking_reasons(SimpleNamespace(get_state=state.get),
-                              interval_s=settings["intraday_watchdog_interval_s"])
+                              interval_s=interval)
     else:
-        wd = ["配置导出缺少盘中巡检间隔，无法核验心跳期限"]
+        wd = ["配置导出的盘中巡检间隔须为正整数秒，无法核验心跳期限"]
     out.append(_item("盘中巡检最近一拍", not wd, "; ".join(wd) or
                      (f"{_json(state.get('intraday_watchdog'))}" if state.get("intraday_watchdog") else
                       "还没有巡检记录（巡检在交易时段里才跑）"), gates=(UNATTENDED,)))
@@ -262,9 +300,7 @@ def acceptance_items(evidence: Optional[Path], permit: Optional[dict], contract:
         account, code, waived = int(permit["account"]), str(permit.get("code_version")), bound.get("waived") or {}
     elif evidence is not None:
         path = Path(evidence)
-        rows = ae.read_evidence(path) if path.is_file() else []
-        accs = sorted({str((r.get("account") or {}).get("acc_id")) for r in rows})
-        account = int(accs[0]) if len(accs) == 1 and accs[0].isdigit() else -1     # 多个 / 没有账户 → 必然不一致
+        account = permit["account"] if permit else -1
         code, waived = head, {}
         out.append(_item("证据文件就是许可绑定的那一份", None, "没有无人值守许可 —— 按 --evidence 判定，只用于前两个结论",
                          gates=(UNATTENDED,)))
@@ -299,13 +335,15 @@ def runtime_items(backup_dir: Optional[str], alert_events: Optional[str], settin
         out.append(_item("通知通道", ok, why, gates=(UNATTENDED,)))
     else:
         out.append(_item("通知通道", None, "没有给 --alert-events", gates=(UNATTENDED,)))
-    out += [_item("执行模式", settings.get("execution_mode") == "moomoo_paper",
+    mode = settings.get("execution_mode")
+    watchdog = settings.get("intraday_watchdog_enabled")
+    target_vol = settings.get("risk_target_vol_ann")
+    out += [_item("执行模式", None if mode is None else mode == "moomoo_paper",
                   f"EXECUTION_MODE={settings.get('execution_mode')}"),
-            _item("盘中巡检", bool(settings.get("intraday_watchdog_enabled")),
+            _item("盘中巡检", None if watchdog is None else watchdog is True,
                   f"INTRADAY_WATCHDOG_ENABLED={settings.get('intraday_watchdog_enabled')}", gates=(UNATTENDED,)),
             # 配置导出里没有这一项 → 未知（不当作"关着"：缺证据不是通过）
-            _item("目标波动首轮关闭", (None if "risk_target_vol_ann" not in settings
-                                      else not settings["risk_target_vol_ann"]),
+            _item("目标波动首轮关闭", None if target_vol is None else type(target_vol) in (float, int) and target_vol == 0,
                   f"RISK_TARGET_VOL_ANN={settings.get('risk_target_vol_ann', '（配置导出里没有）')}", gates=FORMAL)]
     return out
 
@@ -323,6 +361,17 @@ def build(db: Path, dataset: str, settings: dict, exec_db: Optional[Path] = None
     fault: list = [None]
     p_items, permit = permit_items(exec_db, settings, permit_code, acceptance_exec_db, fault)
     items += p_items
+    if permit:
+        from app.core.portfolio_manager.executable_spec import spec_hash
+        if permit["mode"] == "unattended":
+            current_spec = ctx.get("spec")
+            expected = spec_hash(current_spec) if current_spec else None
+            items.append(_item("许可绑定的运行规格", bool(expected) and permit.get("spec_hash") == expected,
+                               f"许可 {permit.get('spec_hash')} / 运行 {expected}", gates=FORMAL))
+        configured = settings.get("moomoo_trd_acc_id")
+        items.append(_item("许可绑定的专用账户",
+                           type(configured) is int and configured > 0 and configured == permit.get("account"),
+                           f"许可 {permit.get('account')} / 配置 {configured}", gates=FORMAL))
     items += acceptance_items(evidence, permit, contract_of_spec(ctx.get("spec")), permit_code)
     items += runtime_items(backup_dir, alert_events, settings, fault[0])
     conclusions = {}

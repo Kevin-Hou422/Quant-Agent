@@ -1,16 +1,16 @@
 """
 fidelity.py — 保真度阶梯第二级：内部模拟 vs moomoo 纸交易（Phase 12.3，纯函数）
 
-三级保真度：内部模拟（决策日收盘价成交）→ **moomoo 纸交易**（收盘后下单、次日开盘成交）
+三级保真度：内部模拟（决策日收盘冻结委托，下一交易日按限价规则撮合）→ **moomoo 纸交易**（收盘后下单、次日开盘成交）
 → （未来）moomoo 实盘。本模块量第一级与第二级之间的差。
 
 对每一笔纸交易成交（只看调仓单；全平单在模拟账本里没有对应物）：
 
-    总滑点   = s · (成交价 − 决策日收盘) / 决策日收盘          ← 模拟账本按收盘价成交
-    隔夜缺口 = s · (成交日开盘 − 决策日收盘) / 决策日收盘      ← T+1 开盘成交模型要补的部分
+    总滑点   = s · (成交价 − 决策日收盘) / 决策日收盘          ← 委托的收盘参考价
+    隔夜缺口 = s · (成交日开盘 − 决策日收盘) / 决策日收盘      ← 从参考价到开盘的价格变化
     开盘执行 = s · (成交价 − 成交日开盘) / 成交日开盘          ← 价差 + 纸交易引擎的撮合
 
-（s = 买 +1 / 卖 −1；正值 = 比模拟账本更差。总滑点 ≈ 隔夜缺口 + 开盘执行。）
+（s = 买 +1 / 卖 −1；正值 = 相对所列基准价格更差。总滑点 ≈ 隔夜缺口 + 开盘执行。）
 
 不能从纸交易里得出的东西 —— 写在报告里而不是留白
 -----------------------------------------------
@@ -34,7 +34,7 @@ from app.tasks.cost_calibration import SCALE_BOUNDS
 
 #: 权重口径的零值阈值（≈9.1e-13）；与 DUST_QTY 同理取 2 的幂，边界可精确测试
 WEIGHT_DUST = 2.0 ** -40
-#: 模拟成交价与纸交易参考价"是同一份收盘价"的相对容差（≈0.95 ppm）
+#: 模拟委托参考价与纸交易参考价"是同一份收盘价"的相对容差（≈0.95 ppm）
 REF_PRICE_TOL = 2.0 ** -20
 
 PERMANENT_IMPACT_NOTE = (
@@ -93,7 +93,7 @@ class FidelityReport:
             f"与模拟账本匹配 {self.n_matched_sim} 张 · 参考价不一致 {self.n_ref_mismatch} 张",
             f"- 成交率中位数：纸交易 {self.live_fill_ratio_median} · 模拟 {self.sim_fill_ratio_median} · "
             f"纸交易零成交单 {self.n_live_unfilled} 张", "",
-            "## 成交价差（正 = 比模拟账本更差）",
+            "## 成交价差（正 = 相对该项基准价格更差）",
             f"- 总滑点（成交价 vs 决策日收盘）：{fmt(self.total_slippage_bps)}",
             f"- 隔夜缺口（次日开盘 vs 决策日收盘）：{fmt(self.overnight_gap_bps)}",
             f"- 开盘执行（成交价 vs 次日开盘）：{fmt(self.at_open_exec_bps)}", "",
@@ -126,7 +126,7 @@ def build_fidelity_report(
     """
     live_orders : [client_id, decision_date, ticker, side, qty, dealt_qty, status, purpose, ref_price]
     live_fills  : [client_id, decision_date, fill_date, ticker, qty(有符号), price, ref_price]
-    sim_fills   : [date, ticker, traded_weight, unfilled_weight, fill_price]（模拟组合账本）
+    sim_fills   : [decision_date, ticker, filled_qty, unfilled_qty, ref_price]（模拟委托按决策日归属）
     open_px     : 开盘价宽表（DatetimeIndex × ticker）
     """
     lo, hi = SCALE_BOUNDS
@@ -146,26 +146,32 @@ def build_fidelity_report(
     n_unfilled = int(sum(1 for r in terminal.itertuples() if float(r.dealt_qty) <= DUST_QTY))
 
     # ── 与模拟账本逐单匹配 ────────────────────────────────────────────────
-    sim = sim_fills.copy() if len(sim_fills) else pd.DataFrame(
-        columns=["date", "ticker", "traded_weight", "unfilled_weight", "fill_price"])
-    sim["date"] = pd.to_datetime(sim["date"]).dt.date if len(sim) else sim["date"]
-    sim_idx = {(r.date, r.ticker): r for r in sim.itertuples()}
+    # 旧的纯函数调用者传已按决策日整理的 c1 权重记录；持久化账本只用有明确出处的 c2 委托。
+    sim = sim_fills.rename(columns={"date": "decision_date", "traded_weight": "filled_qty",
+                                    "unfilled_weight": "unfilled_qty", "fill_price": "ref_price"}).copy()
+    if sim.empty:
+        sim = pd.DataFrame(columns=["decision_date", "ticker", "filled_qty", "unfilled_qty", "ref_price"])
+    sim["decision_date"] = pd.to_datetime(sim["decision_date"]).dt.date
+    sim = sim.drop_duplicates(["decision_date", "ticker"], keep=False)
+    sim_idx = {(r.decision_date, r.ticker): r for r in sim.itertuples()}
     n_matched = n_ref_mismatch = 0
     sim_ratios: List[float] = []
     for r in orders.itertuples():
         s = sim_idx.get((pd.Timestamp(r.decision_date).date(), r.ticker))
         if s is None:
             continue
-        intended = float(s.traded_weight) + float(s.unfilled_weight)
+        intended = float(s.filled_qty) + float(s.unfilled_qty)
         if abs(intended) <= WEIGHT_DUST or (intended > 0) != (r.side == "BUY"):
             continue
         n_matched += 1
-        sim_ratios.append(abs(float(s.traded_weight)) / abs(intended))
+        sim_ratios.append(abs(float(s.filled_qty)) / abs(intended))
         ref = float(r.ref_price)
-        if ref > 0 and abs(float(s.fill_price) - ref) / ref > REF_PRICE_TOL:
+        if ref > 0 and abs(float(s.ref_price) - ref) / ref > REF_PRICE_TOL:
             n_ref_mismatch += 1
+    if len(orders) > n_matched:
+        warnings.append(f"{len(orders) - n_matched} 张调仓单缺少同决策日、同标的、同方向的唯一模拟委托")
     if n_ref_mismatch:
-        warnings.append(f"{n_ref_mismatch} 张单的模拟成交价与纸交易参考价不一致 —— "
+        warnings.append(f"{n_ref_mismatch} 张单的模拟委托参考价与纸交易参考价不一致 —— "
                         "模拟账本与执行层用的不是同一份收盘价，比较口径不成立")
 
     # ── 逐笔成交的三段分解 ────────────────────────────────────────────────
@@ -175,6 +181,8 @@ def build_fidelity_report(
     n_no_open = 0
     for f in fills.itertuples():
         ref, px, q = float(f.ref_price), float(f.price), float(f.qty)
+        if not all(map(math.isfinite, (ref, px, q))):
+            continue
         if ref <= 0 or px <= 0 or abs(q) <= DUST_QTY:
             continue
         s = 1.0 if q > 0 else -1.0
@@ -241,9 +249,9 @@ def fidelity_from_stores(start, end, open_px: pd.DataFrame, exec_store=None,
         "ticker": f.ticker, "qty": f.qty, "price": f.price, "ref_price": f.ref_price}
         for f in es.fills(start=s, end=e, book_id=live_book_id)])
     sim = pd.DataFrame([{
-        "date": r.date, "ticker": r.ticker, "traded_weight": r.traded_weight,
-        "unfilled_weight": r.unfilled_weight, "fill_price": r.fill_price}
-        for r in ps.fills_in_range(s, e, alpha_id=sim_book_id)])
+        "decision_date": r.decision_date, "ticker": r.ticker, "filled_qty": r.filled_qty,
+        "unfilled_qty": r.signed_qty - r.filled_qty, "ref_price": r.ref_price}
+        for r in ps.sim_orders_by_decision(sim_book_id, s, e)])
     p = CostParams()
     return build_fidelity_report(
         orders, fills, sim, open_px, spread_bps=p.spread_bps, impact_coef=p.impact_coef,

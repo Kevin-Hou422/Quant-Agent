@@ -106,14 +106,15 @@ def process_lock(path: Union[str, Path], timeout_s: float = 30.0,
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(str(p), os.O_RDWR | os.O_CREAT, 0o644)
-        if os.fstat(fd).st_size == 0:
-            os.write(fd, b"\0")
         while not _try_os_lock(fd):
             if time.monotonic() >= deadline:
                 raise ProcessLockTimeout(f"{timeout_s:.0f}s 内没拿到锁 {p}（另一个进程正在持有）")
             time.sleep(poll_s)
         held[key] = 1
         try:
+            # Windows 允许锁住文件末尾以外的字节。首次初始化也在排他锁内完成。
+            if os.fstat(fd).st_size == 0:
+                os.write(fd, b"\0")
             yield p
         finally:
             held.pop(key, None)

@@ -1,9 +1,10 @@
 """
 position_store.py — Paper Trading 持久化（Task 7.2，2026-08-02）
 
-三张表，全部**幂等**（唯一键约束 + upsert），使每日循环重跑或崩溃补跑不重复记账：
+账本各表均按日期**幂等**（唯一键约束 + upsert），使每日循环重跑或崩溃补跑不重复记账：
   paper_positions  : (alpha_id, date, ticker) → 当日收盘持仓权重   UNIQUE(alpha_id,date,ticker)
   paper_fills      : (alpha_id, date, ticker) → 目标/成交/成本/拒绝  UNIQUE(alpha_id,date,ticker)
+  paper_sim_orders : (alpha_id, date, ticker) → 冻结决策日、参考价、委托与成交股数
   paper_daily_pnl  : (alpha_id, date)         → 毛/净收益/成本/净值   UNIQUE(alpha_id,date)
 
 崩溃恢复：`last_pnl_date(alpha_id)` 返回该 alpha 已记账的最后日期，
@@ -58,6 +59,18 @@ class PaperFill(_Base):
     # 未成交的减仓/平仓必须按真实未成交状态记账，不能只留一个持仓数字。
     traded_weight:   float = Column(Float, default=0.0)   # 本日实际成交的权重变动（有符号）
     unfilled_weight: float = Column(Float, default=0.0)   # 想交易但没成交的部分（有符号）
+
+
+class PaperSimOrder(_Base):
+    """c2 模拟委托的决策出处与成交；与同日持仓、成交、净值一起更新。"""
+    __tablename__ = "paper_sim_orders"
+    alpha_id = Column(Integer, primary_key=True)
+    date = Column(Date, primary_key=True)
+    ticker = Column(String(32), primary_key=True)
+    decision_date = Column(Date, nullable=False, index=True)
+    ref_price = Column(Float, nullable=False)
+    signed_qty = Column(Float, nullable=False)
+    filled_qty = Column(Float, nullable=False)
 
 
 class PaperDailyPnL(_Base):
@@ -121,13 +134,16 @@ class PositionStore:
         positions: Dict[str, Optional[float]],
         fills:     List[dict],
         pnl:       DailyPnL,
+        *, sim_orders=(),
     ) -> None:
         """原子写入某 alpha 某日的持仓 + 成交 + PnL（先删同日旧记录，再插入 → 幂等）。"""
         d = _to_date(date)
         with self._Session() as s:
             # 幂等：清除该 (alpha, date) 的旧行
-            for tbl in (PaperPosition, PaperFill, PaperDailyPnL):
+            for tbl in (PaperPosition, PaperFill, PaperDailyPnL, PaperSimOrder):
                 s.execute(delete(tbl).where(tbl.alpha_id == alpha_id, tbl.date == d))
+            for order in sim_orders:
+                s.add(PaperSimOrder(alpha_id=alpha_id, date=d, **order))
             for tk, w in positions.items():
                 s.add(PaperPosition(alpha_id=alpha_id, date=d, ticker=tk, weight=_nullable_float(w)))
             for f in fills:
@@ -219,6 +235,13 @@ class PositionStore:
                 select(PaperFill).where(
                     PaperFill.alpha_id == alpha_id, PaperFill.date == d)
             ))
+
+    def sim_orders_by_decision(self, alpha_id: int, start, end) -> List[PaperSimOrder]:
+        with self._Session() as s:
+            return list(s.scalars(select(PaperSimOrder).where(
+                PaperSimOrder.alpha_id == alpha_id,
+                PaperSimOrder.decision_date.between(_to_date(start), _to_date(end))
+            ).order_by(PaperSimOrder.date, PaperSimOrder.ticker)))
 
     def fills_in_range(self, start, end, alpha_id: Optional[int] = None) -> List[PaperFill]:
         """返回 [start, end] 内的成交记录（可选按 alpha 过滤）——供成本校准（Task 8.2）。"""
