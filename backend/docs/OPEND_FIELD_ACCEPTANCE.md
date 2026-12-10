@@ -25,6 +25,8 @@
 
 ## 2. 开始前（你填写）
 
+阶段 B、C 的策略记录按本次部署库的策略 ID 与 `spec_hash` 取证。2026-12-10 快照中策略配置为 0 份，候选映射与审批见 `UNATTENDED_START.md` §5。
+
 - [ ] 固定代码提交 SHA：`________`。工作区干净，`git status` 无输出。
 - [ ] OpenD 版本：`________`（OpenD 窗口"关于"）。
 - [ ] SDK 版本：`________`。在后端 venv 里运行：`python -c "import moomoo; print(moomoo.__version__)"`。
@@ -32,7 +34,7 @@
 - [ ] 操作人：`________`。
 - [ ] 专用 SIMULATE 账户 id：`________`。必须写明，不用 `MOOMOO_TRD_ACC_ID=0`。
 - [ ] 账户基线：现金 `________`、持仓 `________`（最好为空）、近期出入金 `________`。没有不明现金流。
-- [ ] 验收执行库路径：`________`；正式执行库路径：`________`。Go/No-Go 读取两份现存文件并核对文件身份。
+- [ ] 验收执行库路径：`________`；正式执行库路径：`________`。从部署配置取得正式库绝对路径，验收库单独指定。Go/No-Go 核对两份现存文件的身份。
 - [ ] 验收切片：`PAPER_AUM=________`（例如 10000）。单笔上限 `--max-notional 2000`、`--max-qty 5`。
 - [ ] 本次进程的环境变量（只在当前 PowerShell 窗口设，不改 `.env`）：
   `$env:EXECUTION_MODE="moomoo_paper"; $env:MOOMOO_TRD_ACC_ID="<id>"; $env:PAPER_AUM="10000"; $env:PRICE_SOURCE="moomoo"`

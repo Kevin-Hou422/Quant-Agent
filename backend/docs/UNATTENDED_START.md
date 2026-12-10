@@ -14,7 +14,7 @@
 
 代码核对（2026-11-19）：正式收益修订的核对确认与审计链已在当前工作区实现；执行异常、实际费用和现场数据仍需核对。巡检记录存在、新鲜度、交易时段和亏损基线的检查已实现，真实 OpenD 与停机恢复仍需现场验证。代码身份逐次核对 HEAD、Git 可见的工作区改动及忽略的应用源码，部署依赖、应用目录以外的代码和进程内已加载代码的一致性仍需验证。固定提交与现场证据齐备后再执行各级放行判断。
 
-2026-12-08 只读副本核对：运行策略 #1 状态为 active，规格哈希为空，us_broad_large 研究边界待登记，正式前向记录为 0 天。因子表沿用旧 ic_ir 列，#1、#2 保留原值，#3–#10 保留原始 0。写回按第 4 步核对。
+2026-12-08 对 `C:\QuantAgentData\alphas.db` 的历史核对：运行策略 #1 状态为 active，规格哈希为空，us_broad_large 研究边界待登记，正式前向记录为 0 天。因子表沿用旧 ic_ir 列，#1、#2 保留原值，#3–#10 保留原始 0。写回按第 4 步核对。
 
 人工联调许可若绑定 `+dirty`，后续工作区改动仍沿用这个标记；现场联调按固定提交和干净工作区准备。
 
@@ -23,21 +23,21 @@
 
 **固定版本核对（2026-12-10）**：`1ceb877e571e91a50fe3e9a2fcd84c7d8025fad6` 与远端 main 一致。[CI #48038000652](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/48038000652) 的锁定依赖后端、最新依赖后端与前端作业均通过。预检解释器 `C:\QuantAgentEnv\lock-test\venv\Scripts\python.exe`（Python 3.12.10）通过依赖锁核对。现场按实际部署提交、服务解释器及运行用户复核。
 
-本轮证据目录为 `C:\QuantAgentEnv\preflight-20261210`。`go_no_go.json` 记录固定版本的四项结论：人工联调、正式纸交易和无人值守均为 No-Go，策略验证条件待满足。人工联调的两项阻断为验收与正式执行库的隔离凭据、部署执行模式。该报告对应上述提交；下一次部署按届时的干净提交重新生成核对单。
+历史核对库证据目录为 `C:\QuantAgentEnv\preflight-20261210`。`go_no_go.json` 记录固定版本的四项结论：人工联调、正式纸交易和无人值守均为 No-Go，策略验证条件待满足。人工联调的两项阻断为验收与正式执行库的隔离凭据、部署执行模式。该报告对应上述提交；下一次部署按届时的干净提交重新生成核对单。
 
 ## 2. 停写快照（你停写，我核对）
 
 见 `docs/STOP_WRITE_SNAPSHOT.md`：停服务和调度 → 只读副本 → 产品备份。产品备份的清单要 `cross_item_consistent: true` → 真实快照的恢复演练。
 
-2026-12-10 已完成主库只读快照及隔离恢复（`main-store/preview.json`）。下一项为产品备份及联合恢复，覆盖配置指定的主库、调度库和 PIT；验收目录归档 `last_backup.json`、快照清单及恢复演练结果。
+2026-12-10 部署产品备份及联合恢复通过。启动脚本的服务解释器为仓库 `venv\Scripts\python.exe`，工作目录为 `backend`。实际主库、调度库、PIT 均位于 `%LOCALAPPDATA%\QuantAgent`。快照 `snap-20261210T100447Z` 经停写窗口及恢复核对，覆盖主库 17 张表、调度库 5 个作业、PIT 1 个文件。证据见 `product-restore/joint_verification.json`。部署放行单 `product-restore/deployment_readiness.json` 中最近备份通过，服务解释器的依赖版本与锁文件存在差异，执行模式为 `off`。进入联调前须在实际启动路径复核依赖。
 
 ## 3. 研究边界（我出报告，你定、你登记）
 
 ```
-python tools\research\research_boundary_report.py --db C:\QuantAgentData\alphas.db ^
+python tools\research\research_boundary_report.py --db <部署主库路径> ^
     --assume us_broad_large=2021-01-04 --data-end <数据末日> ^
     --candidate <候选> ... --artifacts <各预演目录> --out <报告>
-python tools\research\register_research_boundary.py --db C:\QuantAgentData\alphas.db ^
+python tools\research\register_research_boundary.py --db <部署主库路径> ^
     --dataset us_broad_large --test-start next-session --actor <你> --reason "未来窗口"        # 先预演
 ... --confirm                                                                                # 再写库（先做第 2 步）
 ```
@@ -45,7 +45,7 @@ python tools\research\register_research_boundary.py --db C:\QuantAgentData\alpha
 - 未来窗口用 `next-session`：在**写库那一刻**按交易所日历算"登记日之后的下一个交易日"，不要照抄报告里的日期。
 - 冻结日期不能清洗已经看过的数据。
 
-2026-12-10 已在恢复副本核对曝光与登记动作（`exposure.json`、`boundary_plan.json`）。当日美东登记日对应的下一交易日为 2026-12-11，预演动作为 `insert`。执行登记时重新计算 `next-session`。
+2026-12-10 的 `exposure.json` 与 `boundary_plan.json` 来源为 `C:\QuantAgentData\alphas.db`。部署主库须从本次恢复副本重新核对曝光，登记时按当天交易所日历计算 `next-session`。
 
 ## 4. IC 字段写回预演（我在副本上做，你确认后才写活库）
 
@@ -58,12 +58,12 @@ python tools\research\factor_metrics_dry_run.py writeback-plan --copy <快照>\r
 - 重评估只有在价格源是 moomoo、且边界已登记时才可执行。
 - 预演会在副本上执行写回、核对、逻辑回滚、整库回滚，并输出写回活库的步骤。
 
-2026-12-10 副本纠错预演通过，差异见 `ic/writeback_plan.json`。#1、#2 的旧值移入 `ic_mean`，保留来源信息缺失标记；#3–#10 的 IC 两列置空并标记为从未评估。共写入 10 条 `metric_fix` 修订，其他表内容核对通过，逻辑及整库回滚通过。写回前在当次停写快照上复核差异，提交人工确认。
+2026-12-10 历史核对库 `C:\QuantAgentData\alphas.db` 的副本纠错预演通过，差异见 `ic/writeback_plan.json`。#1、#2 的旧值移入 `ic_mean`，保留来源信息缺失标记；#3–#10 的 IC 两列置空并标记为从未评估。共写入 10 条 `metric_fix` 修订，其他表内容核对通过，逻辑及整库回滚通过。部署主库有 1,030 条因子记录，须按其写入来源重新生成逐行差异和回滚证据，写回前提交人工确认。
 
 ## 5. 重提案（OpenD 开着，正式价格源 moomoo）
 
 1. 在副本上预演：`python tools\research\reproposal_rehearsal.py --copy <副本>`，`PRICE_SOURCE=moomoo`，并且边界已登记。
-2. 看过结果后，你核对并批准活环境中的具体规格；integration 按现场联调许可与策略状态安排。#9 保持影子观察。
+2. 部署主库的策略配置为 0 份。历史核对库中的 12 个月动量（#4）与低成交量（#9）按 DSL 和来源映射；部署库中同编号两行为其他表达式且均已退役，两条原 DSL 的精确匹配数均为 0。以动量为初始候选、低成交量为影子候选，按登记后的研究流程生成部署库自身的记录，再核对并批准可执行规格。
 3. 在副本核对模拟委托表 `paper_sim_orders` 随模拟持仓和净值一同写入与恢复。保真度报告按冻结决策日归集；历史账本缺委托出处时，该单列入缺少匹配的数量。
 4. 完成第 6 步现场验收、撤单清仓与基线确认后，由你安排进入 paper_running（未验证）及正式前向启动。
 5. 两份候选此前的 B 级和门失败结果按原结论保留。
@@ -86,7 +86,7 @@ python tools\research\factor_metrics_dry_run.py writeback-plan --copy <快照>\r
 python -m app.tasks.run_permit issue --mode unattended --account <专用账户> --hours 72 ^
     --acceptance-evidence <simulate_acceptance.jsonl> --actor <你> --reason "<…>" ^
     [--waive-uncovered partial_fill_then_cancel="当天没出现部分成交"]
-python tools\ops\go_no_go.py --db C:\QuantAgentData\alphas.db --dataset us_broad_large ^
+python tools\ops\go_no_go.py --db <部署主库路径> --dataset us_broad_large ^
     --exec-db <正式执行库> --acceptance-exec-db <验收执行库> --evidence <同一份 simulate_acceptance.jsonl> ^
     --backup-dir <备份目录> --alert-events <事件文件> --settings-json <去掉密钥的配置导出> --out go_no_go.json
 ```

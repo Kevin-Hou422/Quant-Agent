@@ -12,7 +12,7 @@
 
 **主库（一个文件）**
 
-- 路径：`DATABASE_URL`，通常是 `C:\QuantAgentData\alphas.db`。
+- 路径取服务进程加载的 `DATABASE_URL`。本次为 `%LOCALAPPDATA%\QuantAgent\alphas.db`。
 - 内容：因子、策略配置与运行槽、执行库（订单认领、在途、成交、熔断）、运行许可、告警通道故障记录、盘中巡检最近一拍、正式前向证据、冻结边界。
 - 这些都在同一个 SQLite 文件里。
 
@@ -23,7 +23,7 @@
 
 **PIT**
 
-- 路径：`PIT_STORE_DIR`，通常是 `C:\QuantAgentData\pit_store`。
+- 路径取 `PIT_STORE_DIR`。本次为 `%LOCALAPPDATA%\QuantAgent\pit_store`。
 - 前向数据买不回来，这是最不可再生的部分。
 
 **不在产品备份里的文件**（停写窗口内要你手工复制，见第 6 节）
@@ -53,8 +53,10 @@
    - OpenD 和前端（node / vite）不写这些文件，可以开着。
 4. 确认没有剩余的写入：
    ```
-   Get-ChildItem C:\QuantAgentData | Select-Object Name, Length, LastWriteTime
-   Get-FileHash C:\QuantAgentData\alphas.db
+   # 在 backend 下使用启动脚本的解释器，从同一配置解析 SQLite 路径
+   $mainDb = ..\venv\Scripts\python.exe -c "from app.config import settings as s; from app.tasks.backup import _sqlite_path_from_url as path; print(path(s.database_url))"
+   Get-ChildItem -LiteralPath (Split-Path $mainDb) | Select-Object Name, Length, LastWriteTime
+   Get-FileHash -LiteralPath $mainDb
    ```
    - `alphas.db-wal` 必须是 0 字节或不存在。非 0 说明有未合并的提交：先把用库的进程正常关掉，不要删文件。
    - 隔 60 秒再跑一次 `Get-FileHash`，两次哈希要相同。
@@ -66,8 +68,7 @@
 ### a. 只读副本
 
 ```
-cd backend
-python tools\research\factor_metrics_dry_run.py snapshot --db C:\QuantAgentData\alphas.db --out <新的空目录>
+..\venv\Scripts\python.exe tools\research\factor_metrics_dry_run.py snapshot --db "$mainDb" --out <新的空目录>
 ```
 
 - 工作方式：活库不建连接，在验证过的停写窗口里逐字节复制。
@@ -75,7 +76,7 @@ python tools\research\factor_metrics_dry_run.py snapshot --db C:\QuantAgentData\
 - 看输出：`live_unchanged: true`、`restore.ok: true`、`restore.content_mismatches: []`、`restore.invariant_mismatches: []`。
 - 快照时刻：`<目录>\preview.json` 的 `window.window_opened_at` / `window_closed_at`。
 
-**主库恢复记录（2026-12-10）**：`C:\QuantAgentEnv\preflight-20261210\main-store\preview.json`。源库与冻结副本 SHA-256 均为 `4e62f79b2704266a202cec27f3b306076a90bdc8e673c0e8382b3ab586ef9752`，窗口两端的文件状态一致。15 张表的内容摘要一致，业务不变量差异为 0。快照中的订单、在途单和成交均为 0，熔断标记为空。保留在途认领与已触发熔断的恢复行为另由带相应状态的演练覆盖。
+**历史核对库 `C:\QuantAgentData\alphas.db`（2026-12-10）**：`C:\QuantAgentEnv\preflight-20261210\main-store\preview.json`。源库与冻结副本 SHA-256 均为 `4e62f79b2704266a202cec27f3b306076a90bdc8e673c0e8382b3ab586ef9752`，窗口两端的文件状态一致。15 张表的内容摘要一致，业务不变量差异为 0。快照中的订单、在途单和成交均为 0，熔断标记为空。保留在途认领与已触发熔断的恢复行为另由带相应状态的演练覆盖。
 
 ### b. 产品备份（主库 + 调度库 + PIT 同一时间点）
 
@@ -101,6 +102,16 @@ python tools\ops\recovery_drill.py --from-snapshot <BACKUP_DIR>\snap-… --work 
 - `ok: true`，`cross_item_consistent: true`，`problems: []`。演练核对备份成功记录、停写窗口两端、恢复项清单与每份恢复库的 SHA-256，外键及业务不变量同时通过后计为成功。
 - `databases.alphas.db` 下：`content_mismatches: []`、`invariant_mismatches: []`、`invariant_violations: []`。
 - `pit_mismatches: []`。
+
+**部署快照验收（2026-12-10）**：启动脚本在 `backend` 下加载服务配置，主库、调度库和 PIT 根目录为 `%LOCALAPPDATA%\QuantAgent`。`-DataDir` 用于启动目录及日志。产品备份 `snap-20261210T100447Z` 含 `alphas.db`、`scheduler_jobs.db`、`pit_store.zip`。保留数 14，本次清理 0 份。备份与恢复期间调度保持停止。
+
+| 来源 | 隔离恢复核对 |
+|---|---|
+| 主库 | 17 张表，逐表行数、主键、内容摘要、外键和业务不变量差异为 0 |
+| 调度库 | 1 张表、5 个持久化作业，逐表内容与停写窗口冻结副本一致 |
+| PIT | 1 个 Parquet 分区文件（13,869 字节），恢复文件集合及 SHA-256 与源目录一致 |
+
+`cross_item_consistent=true`，窗口两端状态与独立取样一致。产品 `last_backup.json` 记录成功。验收记录位于 `C:\QuantAgentEnv\preflight-20261210\product-restore`：`source_window.json`、`recovery.json`、`joint_verification.json` 及本次 `last_backup.json`。完整快照清单位于备份目录下的 `snap-20261210T100447Z\manifest.json`。
 
 `facts_after_restore` 里逐项看：
 

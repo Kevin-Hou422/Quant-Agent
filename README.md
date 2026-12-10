@@ -541,8 +541,8 @@ powershell -ExecutionPolicy Bypass -File scripts\start_forward.ps1 [-RegisterLog
   price is settled; quarantined corporate actions or non-finite prices/returns suspend publication.
   The plain difference to this fully-invested benchmark is labelled as such — it is
   not alpha for a low-exposure book — and an exposure-matched difference is recorded next to it;
-  SPY as a second benchmark is deferred. The main database restore passed on 2026-12-10. The combined database and PIT restore,
-  intraday watchdog and desktop alerts have separate acceptance steps in `backend/OPERATIONS.md` §7.
+  SPY as a second benchmark is deferred. The 2026-12-10 production restore covered the configured main database, scheduler database and PIT store.
+  The intraday watchdog and desktop alerts have separate field checks in `backend/OPERATIONS.md` §7.
 - **Unknown corporate actions are quarantined** (decision 18 of 2026-10-22). A one-day move of
   |log return| ≥ log 1.4 on any of the last few bars (an unadjusted split, a special dividend, …)
   flags the name; the flag persists until a person reconciles broker shares / cash and the data
@@ -821,7 +821,7 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
 | moomoo paper execution: reconciliation/crash recovery, pre-trade gate, two-step kill switch, sim-vs-paper fidelity, live T3 providers, execution panel | ✅ Phase 12 + FE-12 (code; live OpenD preflight and historical-data queries recorded; supervised order-cycle acceptance pending) |
 | External review 2026-10-18 (F01–F14): health-gate hard checks, re-fetch on re-adjustment, frozen Test boundaries + overlap-metered holdout, selection-only research paths, trial counting at the search layer, executable strategy spec, archived-signal forward evidence per strategy version, atomic order claims + account lock, independent quotes, weight drift, content-hashed cost cache, factor-return min-variance, SUE/8-K alignment, single-transaction approvals | ✅ (see the roadmap's fix log; the strategy approved before 2026-10-18 must be re-proposed — D13) |
 | Re-review 2026-10-19 (N01–N09, §5, §7.3): mid-batch kill switch, input identity on evidence, open-time archive deadline, health gate on the consumed panel, freeze-then-evaluate proposals, quote sessions, trial-run lifecycle, pre-trade-value costs + post-trade renormalisation (checked against a share + cash ledger), one research context, one strategy contract, spec v2, broker-account lock, formal-forward daily records | ✅ code (per-item status in `backend/docs/RE_REVIEW_FIX_TRACKER.md`; mutation review owed — D5) |
-| Decisions of 2026-10-22, operations: desktop alerts + persistent event file with delivery status, intraday breaker watchdog, loopback-only API, isolated restore + synthetic recovery drill | ✅ code (on-site checks owed: notification visibility, watchdog on a live OpenD, combined database and PIT restore — `backend/docs/DECISION_IMPLEMENTATION_TRACKER.md`) |
+| Decisions of 2026-10-22, operations: desktop alerts + persistent event file with delivery status, intraday breaker watchdog, loopback-only API, isolated restore + synthetic recovery drill | ✅ code (on-site checks owed: notification visibility and watchdog on a live OpenD; production backup and joint restore passed on 2026-12-10 — `backend/docs/DECISION_IMPLEMENTATION_TRACKER.md`) |
 
 **Not built yet** — the honest list:
 
@@ -838,11 +838,12 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   **not been verified**.
 - **Open** (per-item status in `backend/docs/DECISION_IMPLEMENTATION_TRACKER.md`): the Test start dates
   for the live database — a read-only report with suggested dates is waiting for your confirmation
-  (D12); re-proposal of the active strategy (D13); on-site checks before unattended running — a
+  (D12); proposal and approval of an executable strategy in the deployment database (D13); on-site checks before unattended running — a
   desktop test notification confirmed visible by a person (D15) and the intraday breaker watchdog run
-  against a live OpenD (D10). The 2026-12-10 main database snapshot passed restore checks across all 15 tables. The D2
-  rehearsal applied and rolled back ten IC revisions on a copy. The next recovery milestone covers the
-  main database, scheduler database and PIT in one production backup (`backend/docs/STOP_WRITE_SNAPSHOT.md`). Not built: the full corporate-action ledger (unknown corporate
+  against a live OpenD (D10). The 2026-12-10 production snapshot passed restore checks for 17 main database tables,
+  five scheduler jobs and one PIT file. The configured main database contains 1,030 factor records and
+  zero strategy configurations. Research corrections and candidate IDs are scoped to their source database
+  (`backend/docs/UNATTENDED_START.md`). Not built: the full corporate-action ledger (unknown corporate
   actions are already quarantined, see above).
 - **Phase 13/14 — red-team agent, fully autonomous mode, validation-period operations.**
 - **R.2 remainder** — residual-based style neutralisation (changes signals, so it needs its own

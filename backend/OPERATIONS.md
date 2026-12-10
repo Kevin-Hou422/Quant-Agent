@@ -170,7 +170,7 @@ FastAPI 鉴权、告警升级、合规与税务。这些**不在**当前范围�
 - **备份与恢复**：每日快照任务 `daily_backup`（主库 + 调度库用 `VACUUM INTO` 并做完整性检查，PIT 打 zip，保留 `BACKUP_KEEP_N` 份）。
   恢复只落到隔离目录：`python -m app.tasks.restore <快照目录> <新的空目录>`（目标与活库 / 活 PIT 路径重叠或目录非空 → 拒绝；恢复出的库做完整性检查）；
   `verify_restore` 逐表比对行数、逐文件比对 PIT。合成数据演练：`python tools/ops/recovery_drill.py --work <新的空目录>`。
-  **恢复验收（D2）**：2026-12-10 真实主库副本恢复通过，共 15 张表。产品备份另按 `docs/STOP_WRITE_SNAPSHOT.md` §2b–3 核对主库、调度库、PIT 的同窗一致性及恢复结果。写回活库须经人工确认。
+  **恢复验收（D2）**：2026-12-10 按部署配置生成 `snap-20261210T100447Z`，隔离恢复主库 17 张表、调度库 5 个作业及 1 个 PIT 文件；逐表摘要、逐文件哈希和业务不变量均通过。快照范围及复核命令见 `docs/STOP_WRITE_SNAPSHOT.md`。
 - **策略规格**：每日循环只按带可执行规格、处于运行状态（integration / paper_running / verified_active）的配置调仓；改了 `PAPER_AUM`、风控上限、价格源等
   交易参数，或现役配置是 2026-10-18 之前批准的，都要重新提案并审批（D13）。
 - **冻结 Test 段**（2026-10-22 D12）：真实数据集的 Test 起点只能由人**登记**（只写一次，带操作人与理由），
@@ -224,4 +224,4 @@ FastAPI 鉴权、告警升级、合规与税务。这些**不在**当前范围�
   重算另走 D2 的版本化 dry-run。
 - **一份策略只有一套目标**（复审 N05-e）：提案、策略门、每日循环的模拟账本与券商目标、前向证据都按同一份合同
   （`strategy_contract`）生成。目标生成里的波动估计或风控出错 → 本轮不调仓（此前会不缩放照常交易）。
-- **活库位置**：活库放在非云同步的绝对路径（`C:\QuantAgentData`）；OneDrive 目录下的 SQLite 会被同步进程锁住。
+- **活库位置**：活库放在非云同步的绝对路径；用服务解释器在 `backend` 下核对实际加载的 `DATABASE_URL`、`SCHEDULER_DB_URL`、`PIT_STORE_DIR`。2026-12-10 部署根目录为 `%LOCALAPPDATA%\QuantAgent`；OneDrive 目录下的 SQLite 会被同步进程锁住。
