@@ -35,7 +35,7 @@
 **必需配置**
 
 - 工具不读 `.env`。你导出一份去掉密钥的 JSON，给 `go_no_go.py --settings-json` 用。
-- 至少包括：`price_source`、`execution_mode`、`paper_dataset`、`paper_aum`、`moomoo_trd_acc_id`、`moomoo_security_firm`、`exec_limit_band_bps`、`exec_flatten_band_bps`、`exec_max_daily_loss`、`exec_max_price_deviation`、`exec_max_quote_age_days`、`scheduler_timezone`、`risk_target_vol_ann`（首轮为 0）、`intraday_watchdog_enabled`、`intraday_watchdog_stale_after_s`、`backup_dir`、`backup_keep_n`，以及 `s_test_freeze_years` / `s_val_ratio` / `s_embargo_days`。
+- 至少包括：`price_source`、`execution_mode`、`paper_dataset`、`paper_aum`、`moomoo_trd_acc_id`、`moomoo_security_firm`、`exec_limit_band_bps`、`exec_flatten_band_bps`、`exec_max_daily_loss`、`exec_max_price_deviation`、`exec_max_quote_age_days`、`scheduler_timezone`、`risk_target_vol_ann`（首轮为 0）、`intraday_watchdog_enabled`、`intraday_watchdog_interval_s`（正整数秒）、`intraday_watchdog_stale_after_s`、`backup_dir`、`backup_keep_n`，以及 `s_test_freeze_years` / `s_val_ratio` / `s_embargo_days`。
 
 ## 1. 停写（你做）
 
@@ -74,6 +74,8 @@ python tools\research\factor_metrics_dry_run.py snapshot --db C:\QuantAgentData\
 - 窗口两端会比对主库、`-wal`、`-shm`、`-journal` 的哈希、大小和修改时间。任何一项变了，副本作废并报错。
 - 看输出：`live_unchanged: true`、`restore.ok: true`、`restore.content_mismatches: []`、`restore.invariant_mismatches: []`。
 - 快照时刻：`<目录>\preview.json` 的 `window.window_opened_at` / `window_closed_at`。
+
+**主库恢复记录（2026-12-10）**：`C:\QuantAgentEnv\preflight-20261210\main-store\preview.json`。源库与冻结副本 SHA-256 均为 `4e62f79b2704266a202cec27f3b306076a90bdc8e673c0e8382b3ab586ef9752`，窗口两端的文件状态一致。15 张表的内容摘要一致，业务不变量差异为 0。快照中的订单、在途单和成交均为 0，熔断标记为空。保留在途认领与已触发熔断的恢复行为另由带相应状态的演练覆盖。
 
 ### b. 产品备份（主库 + 调度库 + PIT 同一时间点）
 

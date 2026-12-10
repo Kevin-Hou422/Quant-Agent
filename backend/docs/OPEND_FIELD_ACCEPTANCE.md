@@ -32,7 +32,7 @@
 - [ ] 操作人：`________`。
 - [ ] 专用 SIMULATE 账户 id：`________`。必须写明，不用 `MOOMOO_TRD_ACC_ID=0`。
 - [ ] 账户基线：现金 `________`、持仓 `________`（最好为空）、近期出入金 `________`。没有不明现金流。
-- [ ] 验收执行库路径：`________`。不能是正式执行库，Go/No-Go 会核对两者不同。
+- [ ] 验收执行库路径：`________`；正式执行库路径：`________`。Go/No-Go 读取两份现存文件并核对文件身份。
 - [ ] 验收切片：`PAPER_AUM=________`（例如 10000）。单笔上限 `--max-notional 2000`、`--max-qty 5`。
 - [ ] 本次进程的环境变量（只在当前 PowerShell 窗口设，不改 `.env`）：
   `$env:EXECUTION_MODE="moomoo_paper"; $env:MOOMOO_TRD_ACC_ID="<id>"; $env:PAPER_AUM="10000"; $env:PRICE_SOURCE="moomoo"`

@@ -7,7 +7,7 @@
 ## 开始前
 
 - [ ] 专用 SIMULATE 账户 id：`________`（脚本要求写明 `--account`，不接受 `MOOMOO_TRD_ACC_ID=0` 自动取第一个）
-- [ ] 验收专用执行库：`________`（`--exec-db`，例如 `C:\QuantAgentData\acceptance\execution.db`；不要用正式前向的执行库 —— 验收不计入策略证据）
+- [ ] 验收专用执行库：`________`（`--exec-db`，例如 `C:\QuantAgentData\acceptance\execution.db`）。正式执行库路径：`________`。开始前核对两份文件均存在且文件身份独立。
 - [ ] 调度器没有在跑（账户锁是整台机器共用的，同一账户同一时刻只有一个进程能动；脚本拿不到锁会报错，不会抢）
 - [ ] 进程环境变量（不改 `.env`）：`EXECUTION_MODE=moomoo_paper`、`MOOMOO_TRD_ACC_ID=<专用账户>`、`PAPER_AUM=<给验收的切片，例如 10000>`
 - [ ] `python -m app.tasks.forward preflight` 的券商侧各项通过

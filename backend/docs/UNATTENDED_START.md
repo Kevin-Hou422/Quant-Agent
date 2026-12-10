@@ -18,12 +18,18 @@
 
 人工联调许可若绑定 `+dirty`，后续工作区改动仍沿用这个标记；现场联调按固定提交和干净工作区准备。
 
-1. 提交本批改动。用部署服务的同一个解释器运行核对单，逐项核对已安装依赖与 requirements.lock 的版本。Go/No-Go 记录完整 HEAD，按运行许可的代码身份检查工作区，并逐字核对许可版本。工作区有改动或版本读取失败时，固定提交检查列为阻断项。
+1. 固定部署提交。用部署服务的同一个解释器运行核对单，逐项核对已安装依赖与 requirements.lock 的版本。Go/No-Go 记录完整 HEAD，按运行许可的代码身份检查工作区，并逐字核对许可版本。工作区有改动或版本读取失败时，固定提交检查列为阻断项。
 2. 隔离全量回归：`py -3.12 backend/tools/env/isolated_test_env.py stage`，再 `... run -- -q`。
+
+**固定版本核对（2026-12-10）**：`1ceb877e571e91a50fe3e9a2fcd84c7d8025fad6` 与远端 main 一致。[CI #48038000652](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/48038000652) 的锁定依赖后端、最新依赖后端与前端作业均通过。预检解释器 `C:\QuantAgentEnv\lock-test\venv\Scripts\python.exe`（Python 3.12.10）通过依赖锁核对。现场按实际部署提交、服务解释器及运行用户复核。
+
+本轮证据目录为 `C:\QuantAgentEnv\preflight-20261210`。`go_no_go.json` 记录固定版本的四项结论：人工联调、正式纸交易和无人值守均为 No-Go，策略验证条件待满足。人工联调的两项阻断为验收与正式执行库的隔离凭据、部署执行模式。该报告对应上述提交；下一次部署按届时的干净提交重新生成核对单。
 
 ## 2. 停写快照（你停写，我核对）
 
 见 `docs/STOP_WRITE_SNAPSHOT.md`：停服务和调度 → 只读副本 → 产品备份。产品备份的清单要 `cross_item_consistent: true` → 真实快照的恢复演练。
+
+2026-12-10 已完成主库只读快照及隔离恢复（`main-store/preview.json`）。下一项为产品备份及联合恢复，覆盖配置指定的主库、调度库和 PIT；验收目录归档 `last_backup.json`、快照清单及恢复演练结果。
 
 ## 3. 研究边界（我出报告，你定、你登记）
 
@@ -39,6 +45,8 @@ python tools\research\register_research_boundary.py --db C:\QuantAgentData\alpha
 - 未来窗口用 `next-session`：在**写库那一刻**按交易所日历算"登记日之后的下一个交易日"，不要照抄报告里的日期。
 - 冻结日期不能清洗已经看过的数据。
 
+2026-12-10 已在恢复副本核对曝光与登记动作（`exposure.json`、`boundary_plan.json`）。当日美东登记日对应的下一交易日为 2026-12-11，预演动作为 `insert`。执行登记时重新计算 `next-session`。
+
 ## 4. IC 字段写回预演（我在副本上做，你确认后才写活库）
 
 ```
@@ -49,6 +57,8 @@ python tools\research\factor_metrics_dry_run.py writeback-plan --copy <快照>\r
 - **纠错**和**重评估**是两份分开的变更集，修订记录分别是 `metric_fix` 和 `metric_reeval`。
 - 重评估只有在价格源是 moomoo、且边界已登记时才可执行。
 - 预演会在副本上执行写回、核对、逻辑回滚、整库回滚，并输出写回活库的步骤。
+
+2026-12-10 副本纠错预演通过，差异见 `ic/writeback_plan.json`。#1、#2 的旧值移入 `ic_mean`，保留来源信息缺失标记；#3–#10 的 IC 两列置空并标记为从未评估。共写入 10 条 `metric_fix` 修订，其他表内容核对通过，逻辑及整库回滚通过。写回前在当次停写快照上复核差异，提交人工确认。
 
 ## 5. 重提案（OpenD 开着，正式价格源 moomoo）
 
