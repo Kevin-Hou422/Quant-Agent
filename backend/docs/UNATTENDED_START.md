@@ -25,11 +25,13 @@
 
 历史核对库证据目录为 `C:\QuantAgentEnv\preflight-20261210`。`go_no_go.json` 记录固定版本的四项结论：人工联调、正式纸交易和无人值守均为 No-Go，策略验证条件待满足。人工联调的两项阻断为验收与正式执行库的隔离凭据、部署执行模式。该报告对应上述提交；下一次部署按届时的干净提交重新生成核对单。
 
+**部署解释器（2026-12-10）**：`venv\forward-python.txt` 记录本项目选用的解释器绝对路径；手动启动与登录任务共用启动脚本。当前路径为 `C:\QuantAgentEnv\forward-deploy\2b4f049d-py312\venv\Scripts\python.exe`，Python 3.12.10。104 项锁定版本逐项通过，`pip check` 通过。以下命令中的 `python` 均指 `scripts\start_forward.ps1 -ShowPython` 返回的解释器。更新依赖锁时先验证新环境，再切换本机路径。回退时恢复原路径配置，并在放行前重新核验依赖。
+
 ## 2. 停写快照（你停写，我核对）
 
 见 `docs/STOP_WRITE_SNAPSHOT.md`：停服务和调度 → 只读副本 → 产品备份。产品备份的清单要 `cross_item_consistent: true` → 真实快照的恢复演练。
 
-2026-12-10 部署产品备份及联合恢复通过。启动脚本的服务解释器为仓库 `venv\Scripts\python.exe`，工作目录为 `backend`。实际主库、调度库、PIT 均位于 `%LOCALAPPDATA%\QuantAgent`。快照 `snap-20261210T100447Z` 经停写窗口及恢复核对，覆盖主库 17 张表、调度库 5 个作业、PIT 1 个文件。证据见 `product-restore/joint_verification.json`。部署放行单 `product-restore/deployment_readiness.json` 中最近备份通过，服务解释器的依赖版本与锁文件存在差异，执行模式为 `off`。进入联调前须在实际启动路径复核依赖。
+2026-12-10 部署产品备份及联合恢复通过。本次备份使用的解释器为仓库 `venv\Scripts\python.exe`，工作目录为 `backend`。实际主库、调度库、PIT 均位于 `%LOCALAPPDATA%\QuantAgent`。快照 `snap-20261210T100447Z` 经停写窗口及恢复核对，覆盖主库 17 张表、调度库 5 个作业、PIT 1 个文件。证据见 `product-restore/joint_verification.json`。部署放行单 `product-restore/deployment_readiness.json` 中最近备份通过，服务解释器的依赖版本与锁文件存在差异，执行模式为 `off`。环境切换后的部署核对见 `deployment-research/readiness.json`。
 
 ## 3. 研究边界（我出报告，你定、你登记）
 
@@ -45,7 +47,7 @@ python tools\research\register_research_boundary.py --db <部署主库路径> ^
 - 未来窗口用 `next-session`：在**写库那一刻**按交易所日历算"登记日之后的下一个交易日"，不要照抄报告里的日期。
 - 冻结日期不能清洗已经看过的数据。
 
-2026-12-10 的 `exposure.json` 与 `boundary_plan.json` 来源为 `C:\QuantAgentData\alphas.db`。部署主库须从本次恢复副本重新核对曝光，登记时按当天交易所日历计算 `next-session`。
+2026-12-10 部署库副本预演：`us_broad_large` 由空记录变为新增 1 行；当日美东日期对应的 `next-session` 为 2026-12-11。演练库已有表结构，其余表内容摘要一致。部署库报告的已知或推定曝光下界为 2026-09-04，合并历史核对库资料后的下界为 2026-10-09。正式登记采用签核当日重新计算的交易日、实际操作人及登记理由。见 `deployment-research/boundary.json` 与 `signoff.json`（同目录）。
 
 ## 4. IC 字段写回预演（我在副本上做，你确认后才写活库）
 
@@ -58,12 +60,12 @@ python tools\research\factor_metrics_dry_run.py writeback-plan --copy <快照>\r
 - 重评估只有在价格源是 moomoo、且边界已登记时才可执行。
 - 预演会在副本上执行写回、核对、逻辑回滚、整库回滚，并输出写回活库的步骤。
 
-2026-12-10 历史核对库 `C:\QuantAgentData\alphas.db` 的副本纠错预演通过，差异见 `ic/writeback_plan.json`。#1、#2 的旧值移入 `ic_mean`，保留来源信息缺失标记；#3–#10 的 IC 两列置空并标记为从未评估。共写入 10 条 `metric_fix` 修订，其他表内容核对通过，逻辑及整库回滚通过。部署主库有 1,030 条因子记录，须按其写入来源重新生成逐行差异和回滚证据，写回前提交人工确认。
+2026-12-10 历史核对库 `C:\QuantAgentData\alphas.db` 的副本纠错预演通过，差异见 `ic/writeback_plan.json`。#1、#2 的旧值移入 `ic_mean`，保留来源信息缺失标记；#3–#10 的 IC 两列置空并标记为从未评估。共写入 10 条 `metric_fix` 修订，其他表内容核对通过，逻辑及整库回滚通过。部署库 1,030 条记录中，1,029 条已退役、1 条为候选；旧 IC 值含 277 个零。全部按旧口径未知保留，数值改写和修订记录均为 0 条。仅在演练库补 `ic_mean`、`ic_metrics` 两列；逻辑回滚与整库恢复通过。逐行明细见 `deployment-research/ic/writeback_plan.json`。
 
 ## 5. 重提案（OpenD 开着，正式价格源 moomoo）
 
 1. 在副本上预演：`python tools\research\reproposal_rehearsal.py --copy <副本>`，`PRICE_SOURCE=moomoo`，并且边界已登记。
-2. 部署主库的策略配置为 0 份。历史核对库中的 12 个月动量（#4）与低成交量（#9）按 DSL 和来源映射；部署库中同编号两行为其他表达式且均已退役，两条原 DSL 的精确匹配数均为 0。以动量为初始候选、低成交量为影子候选，按登记后的研究流程生成部署库自身的记录，再核对并批准可执行规格。
+2. 部署主库的策略配置为 0 份。历史核对库中的 12 个月动量（#4）与低成交量（#9）按 DSL 和来源映射；部署库中同编号两行为其他表达式且均已退役，按 1,030 条记录、299 个不同 DSL 比对，两条原表达式的文本和语法树匹配数均为 0。低成交量的三种负号改写也已核对。两条表达式均通过现行提案校验，见 `deployment-research/candidates.json`、`deployment-research/signoff.json`。以动量为初始候选、低成交量为影子候选，按登记后的研究流程生成部署库自身的记录，再核对并批准可执行规格。
 3. 在副本核对模拟委托表 `paper_sim_orders` 随模拟持仓和净值一同写入与恢复。保真度报告按冻结决策日归集；历史账本缺委托出处时，该单列入缺少匹配的数量。
 4. 完成第 6 步现场验收、撤单清仓与基线确认后，由你安排进入 paper_running（未验证）及正式前向启动。
 5. 两份候选此前的 B 级和门失败结果按原结论保留。

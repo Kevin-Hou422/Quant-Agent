@@ -451,8 +451,9 @@ the gap to the simulated close fill is exactly what the fidelity report measures
 ```powershell
 copy backend\.env.forward.example backend\.env      # then edit PAPER_AUM etc.
 cd backend
-..\venv\Scripts\python -m app.tasks.forward preflight   # every check must be OK
-..\venv\Scripts\python -m app.tasks.forward run-now     # optional: first supervised run now
+$forwardPython = powershell -NoProfile -ExecutionPolicy Bypass -File ..\scripts\start_forward.ps1 -ShowPython
+& $forwardPython -m app.tasks.forward preflight   # every check must be OK
+& $forwardPython -m app.tasks.forward run-now     # optional: first supervised run now
 cd ..
 powershell -ExecutionPolicy Bypass -File scripts\start_forward.ps1 [-RegisterLogonTask]
 ```
@@ -842,7 +843,9 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   desktop test notification confirmed visible by a person (D15) and the intraday breaker watchdog run
   against a live OpenD (D10). The 2026-12-10 production snapshot passed restore checks for 17 main database tables,
   five scheduler jobs and one PIT file. The configured main database contains 1,030 factor records and
-  zero strategy configurations. Research corrections and candidate IDs are scoped to their source database
+  zero strategy configurations. The deployment interpreter matches all 104 locked versions. Historical IC values
+  retain their legacy status pending provenance. The momentum and low-volume expressions both passed DSL validation;
+  the deployment database contains zero matching syntax trees. Boundary registration and strategy approval are pending
   (`backend/docs/UNATTENDED_START.md`). Not built: the full corporate-action ledger (unknown corporate
   actions are already quarantined, see above).
 - **Phase 13/14 — red-team agent, fully autonomous mode, validation-period operations.**

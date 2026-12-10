@@ -54,7 +54,8 @@
 4. 确认没有剩余的写入：
    ```
    # 在 backend 下使用启动脚本的解释器，从同一配置解析 SQLite 路径
-   $mainDb = ..\venv\Scripts\python.exe -c "from app.config import settings as s; from app.tasks.backup import _sqlite_path_from_url as path; print(path(s.database_url))"
+   $forwardPython = powershell -NoProfile -ExecutionPolicy Bypass -File ..\scripts\start_forward.ps1 -ShowPython
+   $mainDb = & $forwardPython -c "from app.config import settings as s; from app.tasks.backup import _sqlite_path_from_url as path; print(path(s.database_url))"
    Get-ChildItem -LiteralPath (Split-Path $mainDb) | Select-Object Name, Length, LastWriteTime
    Get-FileHash -LiteralPath $mainDb
    ```
@@ -68,7 +69,7 @@
 ### a. 只读副本
 
 ```
-..\venv\Scripts\python.exe tools\research\factor_metrics_dry_run.py snapshot --db "$mainDb" --out <新的空目录>
+& $forwardPython tools\research\factor_metrics_dry_run.py snapshot --db "$mainDb" --out <新的空目录>
 ```
 
 - 工作方式：活库不建连接，在验证过的停写窗口里逐字节复制。

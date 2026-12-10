@@ -224,4 +224,5 @@ FastAPI 鉴权、告警升级、合规与税务。这些**不在**当前范围�
   重算另走 D2 的版本化 dry-run。
 - **一份策略只有一套目标**（复审 N05-e）：提案、策略门、每日循环的模拟账本与券商目标、前向证据都按同一份合同
   （`strategy_contract`）生成。目标生成里的波动估计或风控出错 → 本轮不调仓（此前会不缩放照常交易）。
+- **部署解释器**：在仓库根目录运行 `scripts\start_forward.ps1 -ShowPython` 核对实际路径。手动启动、登录任务及逐项核验使用同一解释器。当前部署为独立的前向环境，锁文件更新后按 `docs/UNATTENDED_START.md` §1 重新核验。
 - **活库位置**：活库放在非云同步的绝对路径；用服务解释器在 `backend` 下核对实际加载的 `DATABASE_URL`、`SCHEDULER_DB_URL`、`PIT_STORE_DIR`。2026-12-10 部署根目录为 `%LOCALAPPDATA%\QuantAgent`；OneDrive 目录下的 SQLite 会被同步进程锁住。

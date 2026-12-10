@@ -13,7 +13,8 @@ param(
     [int]$OpenDPort = 11111,
     [int]$ApiPort = 8000,
     [int]$LoginWaitSeconds = 300,
-    [switch]$RegisterLogonTask
+    [switch]$RegisterLogonTask,
+    [switch]$ShowPython
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,7 +22,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 $Backend = Join-Path $Root "backend"
 $Python = Join-Path $Root "venv\Scripts\python.exe"
 
-if ($RegisterLogonTask) {
+if ($RegisterLogonTask -and -not $ShowPython) {
     # Task Scheduler supplies a Windows command line. File arguments are absolute
     # because the logon task may start from a different directory.
     function Quote-TaskPath([string]$path) {
@@ -40,6 +41,22 @@ if ($RegisterLogonTask) {
     Register-ScheduledTask -TaskName "QuantAgentForward" -Action $action -Trigger $trigger `
         -Description "Quant Agent 前向交易：OpenD + 后端" -Force | Out-Null
     Write-Host "已注册登录启动任务 QuantAgentForward（取消：Unregister-ScheduledTask QuantAgentForward）"
+}
+
+# Resolve the interpreter for both preflight and uvicorn, including unattended logon starts.
+$PythonFile = Join-Path $Root "venv\forward-python.txt"
+if (Test-Path -LiteralPath $PythonFile) {
+    $Python = [IO.File]::ReadAllText($PythonFile).Trim()
+    if ($Python -notmatch '^(?:[A-Za-z]:[\\/]|\\\\)') {
+        throw "Expected an absolute interpreter path in $PythonFile"
+    }
+}
+if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
+    throw "Deployment interpreter not found: $Python"
+}
+if ($ShowPython) {
+    Write-Output $Python
+    return
 }
 
 if (-not (Test-Path (Join-Path $Backend ".env"))) {

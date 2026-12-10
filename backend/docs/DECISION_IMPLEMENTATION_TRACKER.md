@@ -141,11 +141,11 @@ eproposal_rehearsal.json`。`tests/integration/test_reproposal_rehearsal.py`（6
 
 | 项目 | 状态 | 验证与后续 |
 |---|---|---|
-| 固定版本与依赖 | ✅ | `ci.json` 记录远端三项作业通过；`go_no_go.json` 记录干净提交及核对解释器的依赖版本。 |
+| 固定版本与依赖 | 🟡 | 已提交基线的 CI 见 `ci.json`。部署解释器的 104 项锁定依赖及 `pip check` 均通过，详见 `deployment-research/environment.json`。本批提交后按部署 SHA 复核运行许可。 |
 | D2 产品备份联合恢复 | ✅ | 部署源 `%LOCALAPPDATA%\QuantAgent`，快照 `snap-20261210T100447Z`。主库 17 张表、调度库 5 个作业、PIT 1 个文件通过校验；`product-restore/joint_verification.json`。 |
-| D2 IC 修订 | 🟡 | `ic/writeback_plan.json` 的 10 条纠错属于 `C:\QuantAgentData`。部署主库共 1,030 条记录，待按本库重新生成修订与回滚预演。 |
-| D12 研究边界 | 🟡 | `C:\QuantAgentData` 已完成未来窗口预演。部署库的 `us_broad_large` 边界待登记，写入前复核本库曝光，按当天 `next-session` 确定日期。 |
-| D13、D10、D15 与正式许可 | 🧪 | 部署主库策略配置为 0 份。历史候选 #4、#9 的 DSL 与部署库同编号行逐项核对见 `product-restore/candidate_identity.json`。按表达式重新提案、审批规格，再完成专用账户现场验收、通知确认及放行。 |
+| D2 IC 修订 | 🟡 | 部署副本 1,030 条旧值的指标口径均待溯源；本批数值纠错 0 条，修订记录 0 条。补列与回滚在演练库验证。逐行结果见 `deployment-research/ic/writeback_plan.json`。 |
+| D12 研究边界 | 🟡 | 部署副本已预演新增 `us_broad_large` 边界；正式登记取执行日的 `next-session`，待人工签核。见 `deployment-research/boundary.json`。 |
+| D13、D10、D15 与正式许可 | 🧪 | 动量及低成交量候选的表达式校验通过，部署库文本与语法树匹配均为 0。边界登记后按来源重新评估、提案，取得 `spec_hash` 后提交审批；账户联调、通知与正式放行按启动手册执行。 |
 
 ## 交付要求（每批）
 

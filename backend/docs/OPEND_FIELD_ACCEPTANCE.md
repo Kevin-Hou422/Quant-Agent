@@ -25,7 +25,7 @@
 
 ## 2. 开始前（你填写）
 
-阶段 B、C 的策略记录按本次部署库的策略 ID 与 `spec_hash` 取证。2026-12-10 快照中策略配置为 0 份，候选映射与审批见 `UNATTENDED_START.md` §5。
+预检与现场工具使用 `scripts\start_forward.ps1 -ShowPython` 返回的部署解释器。阶段 B、C 的策略记录按本次部署库的策略 ID 与 `spec_hash` 取证。2026-12-10 快照中策略配置为 0 份，候选映射与审批见 `UNATTENDED_START.md` §5。
 
 - [ ] 固定代码提交 SHA：`________`。工作区干净，`git status` 无输出。
 - [ ] OpenD 版本：`________`（OpenD 窗口"关于"）。
