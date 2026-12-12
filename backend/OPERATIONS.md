@@ -182,6 +182,7 @@ FastAPI 鉴权、告警升级、合规与税务。这些**不在**当前范围�
   2. 结合报告已知曝光、候选日期和证据范围选择日期；未来窗口可选 `next-session`，登记时按交易所日历计算登记日之后的下一个交易日；
   3. 先备份活库（D2），再 `python tools/research/register_research_boundary.py --db <活库> --dataset <名> --test-start <日期>
      --actor <你> --reason "<理由>"` 预演，确认后加 `--confirm` 才写。
+  2026-12-12 部署登记：`us_broad_large` 的 Test 起点为 2026-12-14，登记人 `Kevin-Hou422`。登记回执及前后副本见 `C:\QuantAgentEnv\preflight-20261212\momentum\registered.json`。本轮研究行情上限为 2026-12-11。
 - **跨进程互斥**：PIT 追加、券商账户操作都有操作系统级文件锁；同一账户同一时刻只有一个进程在动。
   账户锁按**券商账户**（券商 / 证券公司 / 环境 / 账户 id）建在整台机器共用的目录 `ACCOUNT_LOCK_DIR`
   （缺省 `%PROGRAMDATA%\QuantAgent`；复审 2026-10-19 §5.3）—— 从不同目录跑两套部署也互斥。拿不到账户 id 就不交易；

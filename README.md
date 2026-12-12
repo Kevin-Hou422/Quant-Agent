@@ -837,15 +837,17 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   diagnostics are counted as trials without touching the frozen Test. Multi-class share counts stay
   NaN (D7). Press-release-level SUE is not added (D8); whether those numbers require a paid source has
   **not been verified**.
-- **Open** (per-item status in `backend/docs/DECISION_IMPLEMENTATION_TRACKER.md`): the Test start dates
-  for the live database — a read-only report with suggested dates is waiting for your confirmation
-  (D12); proposal and approval of an executable strategy in the deployment database (D13); on-site checks before unattended running — a
+- **Open** (per-item status in `backend/docs/DECISION_IMPLEMENTATION_TRACKER.md`): a moomoo evaluation and an executable
+  momentum proposal for operator approval in the deployment database (D13); on-site checks before unattended running — a
   desktop test notification confirmed visible by a person (D15) and the intraday breaker watchdog run
   against a live OpenD (D10). The 2026-12-10 production snapshot passed restore checks for 17 main database tables,
   five scheduler jobs and one PIT file. The configured main database contains 1,030 factor records and
   zero strategy configurations. The deployment interpreter matches all 104 locked versions. Historical IC values
   retain their legacy status pending provenance. The momentum and low-volume expressions both passed DSL validation;
-  the deployment database contains zero matching syntax trees. Boundary registration and strategy approval are pending
+  the deployment database contains zero matching syntax trees. Kevin-Hou422 registered 2026-12-14 as the
+  Test start for us_broad_large under the next-session rule (D12). The boundary passed the deployment
+  readiness check. The 95-stock history request stopped at the local OpenD connection. Momentum awaits
+  research-gate results and a proposal hash. Low volume is reserved for shadow observation
   (`backend/docs/UNATTENDED_START.md`). Not built: the full corporate-action ledger (unknown corporate
   actions are already quarantined, see above).
 - **Phase 13/14 — red-team agent, fully autonomous mode, validation-period operations.**

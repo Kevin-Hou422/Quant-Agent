@@ -49,6 +49,8 @@ python tools\research\register_research_boundary.py --db <部署主库路径> ^
 
 2026-12-10 部署库副本预演：`us_broad_large` 由空记录变为新增 1 行；当日美东日期对应的 `next-session` 为 2026-12-11。演练库已有表结构，其余表内容摘要一致。部署库报告的已知或推定曝光下界为 2026-09-04，合并历史核对库资料后的下界为 2026-10-09。正式登记采用签核当日重新计算的交易日、实际操作人及登记理由。见 `deployment-research/boundary.json` 与 `signoff.json`（同目录）。
 
+2026-12-12 部署主库登记完成。登记时美东日期为 2026-12-11，`next-session` 对应 2026-12-14。登记人 `Kevin-Hou422`，理由为“预登记未来未见 Test 窗口”。前后副本均通过 SQLite 完整性检查。`frozen_boundaries` 补齐 `actor`、`reason` 两列并新增 1 行，其余表结构与内容一致，部署核对单的研究边界项通过。回执与恢复副本路径见 `C:\QuantAgentEnv\preflight-20261212\momentum\registered.json`。
+
 ## 4. IC 字段写回预演（我在副本上做，你确认后才写活库）
 
 ```
@@ -64,11 +66,11 @@ python tools\research\factor_metrics_dry_run.py writeback-plan --copy <快照>\r
 
 ## 5. 重提案（OpenD 开着，正式价格源 moomoo）
 
-1. 在副本上预演：`python tools\research\reproposal_rehearsal.py --copy <副本>`，`PRICE_SOURCE=moomoo`，并且边界已登记。
+1. 部署库的动量候选按表达式走因子研究及准入流程。已有 paper 因子或旧 active 策略的库可在副本用 `python tools\research\reproposal_rehearsal.py --copy <副本> --end 2026-12-11` 复演本轮窗口。
 2. 部署主库的策略配置为 0 份。历史核对库中的 12 个月动量（#4）与低成交量（#9）按 DSL 和来源映射；部署库中同编号两行为其他表达式且均已退役，按 1,030 条记录、299 个不同 DSL 比对，两条原表达式的文本和语法树匹配数均为 0。低成交量的三种负号改写也已核对。两条表达式均通过现行提案校验，见 `deployment-research/candidates.json`、`deployment-research/signoff.json`。以动量为初始候选、低成交量为影子候选，按登记后的研究流程生成部署库自身的记录，再核对并批准可执行规格。
 3. 在副本核对模拟委托表 `paper_sim_orders` 随模拟持仓和净值一同写入与恢复。保真度报告按冻结决策日归集；历史账本缺委托出处时，该单列入缺少匹配的数量。
 4. 完成第 6 步现场验收、撤单清仓与基线确认后，由你安排进入 paper_running（未验证）及正式前向启动。
-5. 两份候选此前的 B 级和门失败结果按原结论保留。
+5. 2026-12-12 通过部署解释器请求 `us_broad_large` 的 moomoo 日线，95 只股票，请求区间为 2023-01-01 至 2026-12-11。本机 OpenD 行情端口 `127.0.0.1:11111` 连接超时。接通后在登记后的副本上评估 `rank(ts_delta(log(close),252))`，提交可执行规格、冻结规格门、流程滚动前推 OOS、评级及 `spec_hash` 供审批。`rank((-ts_mean(volume,20)))` 单列影子观察。两份历史 B 级结果属原 yfinance 预演。取数回执见 `C:\QuantAgentEnv\preflight-20261212\momentum\moomoo-request.json`。
 
 ## 6. 现场验收（你操作，脚本记证据）
 
