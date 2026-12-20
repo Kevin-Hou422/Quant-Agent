@@ -184,6 +184,7 @@ FastAPI 鉴权、告警升级、合规与税务。这些**不在**当前范围�
      --actor <你> --reason "<理由>"` 预演，确认后加 `--confirm` 才写。
   2026-12-12 部署登记：`us_broad_large` 的 Test 起点为 2026-12-14，登记人 `Kevin-Hou422`。登记回执及前后副本见 `C:\QuantAgentEnv\preflight-20261212\momentum\registered.json`。本轮研究行情上限为 2026-12-11。研究上下文的 `test_start` 取持久化起点，切分结果的 `pinned_start` 保存同一日期，`test_start` / `test_end` 记录实际 Test 行情范围。Test 为空时 `test_key=empty`，选择段照常扣除隔离期。
 - **动量预演（D13）**：在 `backend` 下使用部署解释器运行 `python -m tools.research.momentum_preview --out <主库目录外的新目录>`。moomoo 日线取至 Test 起点前一交易日，候选和试验计数写入独立的 `research.db`。正式审批按部署库因子 ID、专用账户及最终交易参数复核哈希。首轮摄取检查 `us_broad_large` 的 PIT 来源、最新收盘日及 252 日动量所需的 253 个收盘观测。
+  2026-12-20 moomoo 预演结果为因子 `candidate`、组合实验评级 B。核对各折有效观测及预热区间，按原门槛复验。因子通过验证后由用户批准进入 PAPER，再按正式提案入口生成部署规格。研究门与副本摘要见 `docs/UNATTENDED_START.md` §5。
 - **跨进程互斥**：PIT 追加、券商账户操作都有操作系统级文件锁；同一账户同一时刻只有一个进程在动。
   账户锁按**券商账户**（券商 / 证券公司 / 环境 / 账户 id）建在整台机器共用的目录 `ACCOUNT_LOCK_DIR`
   （缺省 `%PROGRAMDATA%\QuantAgent`；复审 2026-10-19 §5.3）—— 从不同目录跑两套部署也互斥。拿不到账户 id 就不交易；

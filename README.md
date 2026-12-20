@@ -847,9 +847,12 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   the deployment database contains zero matching syntax trees. Kevin-Hou422 registered 2026-12-14 as the
   Test start for us_broad_large under the next-session rule (D12). Research retains the registered cutoff
   even when the panel ends before Test. The isolated momentum preview uses the preceding exchange session
-  as the final request date and applies the configured embargo. A synthetic 95-stock run covered both
-  research gates and whole-share order sizing. The moomoo run awaits OpenD sign-in. The final proposal
-  binds the dedicated SIMULATE account and the deployment factor ID. Low volume stays in shadow observation
+  as the final request date and applies the configured embargo. The 2026-12-20 moomoo run covered 95 stocks
+  and 990 sessions, with 970 selection days and zero Test exposures. Momentum remains a candidate after
+  two positive folds out of five (DSR 0.0343, Sharpe t-statistic 0.3587). The long-only portfolio earned
+  experimental grade B (Sharpe 1.2574, DSR 0.5822, t-statistic 2.4669). Both strategy gates fell below
+  their thresholds. Factor validation and approval into PAPER precede a deployment proposal bound to the
+  dedicated SIMULATE account and deployment factor ID. Low volume stays in shadow observation
   (`backend/docs/UNATTENDED_START.md`). Not built: the full corporate-action ledger (unknown corporate
   actions are already quarantined, see above).
 - **Phase 13/14 — red-team agent, fully autonomous mode, validation-period operations.**

@@ -25,7 +25,7 @@
 
 ## 2. 开始前（你填写）
 
-预检与现场工具使用 `scripts\start_forward.ps1 -ShowPython` 返回的部署解释器。阶段 B、C 的策略记录按本次部署库的策略 ID 与 `spec_hash` 取证。2026-12-20 快照中策略配置为 0 份。专用账户编号和证券公司纳入规格的 `execution`，正式审批前按部署值核对。候选映射与审批见 `UNATTENDED_START.md` §5。
+预检与现场工具使用 `scripts\start_forward.ps1 -ShowPython` 返回的部署解释器。阶段 B、C 的策略记录按本次部署库的策略 ID 与 `spec_hash` 取证。2026-12-20 快照中策略配置为 0 份。只读行情核对记录 OpenD `server_ver=1010`、SDK `10.11.7108`，可用美股股票 SIMULATE 账户 1 个。动量评估使用副本候选编号及进程内账户参数。现场按部署版本和专用账户复核。专用账户编号和证券公司纳入规格的 `execution`，正式审批前按部署值核对。候选映射与审批见 `UNATTENDED_START.md` §5。
 
 - [ ] 固定代码提交 SHA：`________`。工作区干净，`git status` 无输出。
 - [ ] OpenD 版本：`________`（OpenD 窗口"关于"）。
