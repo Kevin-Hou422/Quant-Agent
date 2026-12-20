@@ -72,6 +72,20 @@ python tools\research\factor_metrics_dry_run.py writeback-plan --copy <快照>\r
 4. 完成第 6 步现场验收、撤单清仓与基线确认后，由你安排进入 paper_running（未验证）及正式前向启动。
 5. 2026-12-12 通过部署解释器请求 `us_broad_large` 的 moomoo 日线，95 只股票，请求区间为 2023-01-01 至 2026-12-11。本机 OpenD 行情端口 `127.0.0.1:11111` 连接超时。接通后在登记后的副本上评估 `rank(ts_delta(log(close),252))`，提交可执行规格、冻结规格门、流程滚动前推 OOS、评级及 `spec_hash` 供审批。`rank((-ts_mean(volume,20)))` 单列影子观察。两份历史 B 级结果属原 yfinance 预演。取数回执见 `C:\QuantAgentEnv\preflight-20261212\momentum\moomoo-request.json`。
 
+**部署预演（2026-12-20）**
+
+在 `backend` 下使用部署解释器，停写窗口内取副本。每轮指定主库目录外的新目录。
+
+```
+python -m tools.research.momentum_preview --out <新目录>
+```
+
+- `preview.json` 记录快照与恢复核对，`research.db` 存放本轮候选和试验计数。研究数据源固定为 moomoo，按交易所日历取至 Test 起点前一交易日，核对股票池、日历和行情健康度。
+- 本轮交易日历共 990 日，选择段 970 日（2023-01-03 至 2026-11-12），其后为 20 日隔离期。Test 行情 0 行，登记起点保留 2026-12-14。因子门与组合门分别记录，组合仅含 12 个月动量，低成交量单列观察。
+- `momentum_preview.json` 收录输入摘要、研究窗口、因子门、策略各门、评级及副本规格。预演哈希对应副本的候选编号和账户配置。正式提案须核对因子准入、部署库成分编号、专用 SIMULATE 账户及运行参数，按最终规格重新计算并提交审批。
+- 本次合成行情预演通过。OpenD 提示重新输入密码，真实行情评估待登录。证据目录 `C:\QuantAgentEnv\preflight-20261220\momentum`，见 `calendar-after.json`、`synthetic-check.json`、`moomoo-request.json`。
+- 产品快照 `snap-20261220T135605Z` 联合恢复通过。当前 PIT 文件属于 `us_tech_large`。正式启动前核对 `us_broad_large` 首次回填及后续增量，首轮回填归入回放。备份复核后的放行单见 `readiness-after-backup.json`。
+
 ## 6. 现场验收（你操作，脚本记证据）
 
 见 `docs/OPEND_FIELD_ACCEPTANCE.md`：验收专用执行库 + 人工联调许可 → 三个交易日完成八个场景 → 额外核对 R1 / R6 / R8、通知、断线 → 收尾清仓、撤许可、重记基线。

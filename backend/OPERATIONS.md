@@ -170,7 +170,7 @@ FastAPI 鉴权、告警升级、合规与税务。这些**不在**当前范围�
 - **备份与恢复**：每日快照任务 `daily_backup`（主库 + 调度库用 `VACUUM INTO` 并做完整性检查，PIT 打 zip，保留 `BACKUP_KEEP_N` 份）。
   恢复只落到隔离目录：`python -m app.tasks.restore <快照目录> <新的空目录>`（目标与活库 / 活 PIT 路径重叠或目录非空 → 拒绝；恢复出的库做完整性检查）；
   `verify_restore` 逐表比对行数、逐文件比对 PIT。合成数据演练：`python tools/ops/recovery_drill.py --work <新的空目录>`。
-  **恢复验收（D2）**：2026-12-10 按部署配置生成 `snap-20261210T100447Z`，隔离恢复主库 17 张表、调度库 5 个作业及 1 个 PIT 文件；逐表摘要、逐文件哈希和业务不变量均通过。快照范围及复核命令见 `docs/STOP_WRITE_SNAPSHOT.md`。
+  **恢复验收（D2）**：2026-12-10 按部署配置生成 `snap-20261210T100447Z`，隔离恢复主库 17 张表、调度库 5 个作业及 1 个 PIT 文件；逐表摘要、逐文件哈希和业务不变量均通过。2026-12-20 复验 `snap-20261220T135605Z`，部署主库的研究边界及登记信息核对通过。快照范围及复核命令见 `docs/STOP_WRITE_SNAPSHOT.md`。
 - **策略规格**：每日循环只按带可执行规格、处于运行状态（integration / paper_running / verified_active）的配置调仓；改了 `PAPER_AUM`、风控上限、价格源等
   交易参数，或现役配置是 2026-10-18 之前批准的，都要重新提案并审批（D13）。
 - **冻结 Test 段**（2026-10-22 D12）：真实数据集的 Test 起点只能由人**登记**（只写一次，带操作人与理由），
@@ -182,7 +182,8 @@ FastAPI 鉴权、告警升级、合规与税务。这些**不在**当前范围�
   2. 结合报告已知曝光、候选日期和证据范围选择日期；未来窗口可选 `next-session`，登记时按交易所日历计算登记日之后的下一个交易日；
   3. 先备份活库（D2），再 `python tools/research/register_research_boundary.py --db <活库> --dataset <名> --test-start <日期>
      --actor <你> --reason "<理由>"` 预演，确认后加 `--confirm` 才写。
-  2026-12-12 部署登记：`us_broad_large` 的 Test 起点为 2026-12-14，登记人 `Kevin-Hou422`。登记回执及前后副本见 `C:\QuantAgentEnv\preflight-20261212\momentum\registered.json`。本轮研究行情上限为 2026-12-11。
+  2026-12-12 部署登记：`us_broad_large` 的 Test 起点为 2026-12-14，登记人 `Kevin-Hou422`。登记回执及前后副本见 `C:\QuantAgentEnv\preflight-20261212\momentum\registered.json`。本轮研究行情上限为 2026-12-11。研究上下文的 `test_start` 取持久化起点，切分结果的 `pinned_start` 保存同一日期，`test_start` / `test_end` 记录实际 Test 行情范围。Test 为空时 `test_key=empty`，选择段照常扣除隔离期。
+- **动量预演（D13）**：在 `backend` 下使用部署解释器运行 `python -m tools.research.momentum_preview --out <主库目录外的新目录>`。moomoo 日线取至 Test 起点前一交易日，候选和试验计数写入独立的 `research.db`。正式审批按部署库因子 ID、专用账户及最终交易参数复核哈希。首轮摄取检查 `us_broad_large` 的 PIT 来源、最新收盘日及 252 日动量所需的 253 个收盘观测。
 - **跨进程互斥**：PIT 追加、券商账户操作都有操作系统级文件锁；同一账户同一时刻只有一个进程在动。
   账户锁按**券商账户**（券商 / 证券公司 / 环境 / 账户 id）建在整台机器共用的目录 `ACCOUNT_LOCK_DIR`
   （缺省 `%PROGRAMDATA%\QuantAgent`；复审 2026-10-19 §5.3）—— 从不同目录跑两套部署也互斥。拿不到账户 id 就不交易；

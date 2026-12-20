@@ -17,7 +17,7 @@ OOS 压在冻结 Test 段上。现在研究窗口**只有** `open_research` 一�
     dataset_key      真实数据集名；"" = 合成 / 未登记（没有持久化的边界）
     universe         选择段里有过收盘价的标的集合（哈希 + 个数）—— 同名数据集换了票就是另一个上下文
     experiment       实验名（缺省 settings.research_experiment）；purpose = 哪个入口
-    test_start       冻结 Test 段起点（含）；None = 本次没有 Test 段
+    test_start       冻结 Test 起点（含）；优先取持久化日期，临时切分取实际起点
     boundary         边界状态（2026-10-22 D12）：registered（人登记的）/ unconfirmed（旧代码偶然写下的）/
                      provisional（还没有边界，临时切分）/ none（真实数据集但本次没有 Test 段）/ synthetic
 
@@ -54,7 +54,7 @@ class ResearchContext:
     purpose:         str
     universe_digest: str
     universe_n:      int
-    test_start:      Optional[str]       # YYYY-MM-DD，含当天；None = 没有 Test 段
+    test_start:      Optional[str]       # YYYY-MM-DD，含当天；空值表示缺少边界
     frozen_by:       str
     pinned:          bool                # 边界是持久化的（真实数据集）
     selection_start: str
@@ -157,7 +157,10 @@ def open_research(dataset: Dict[str, pd.DataFrame], dataset_key: Optional[str], 
 
 def _build(selection, key, exp, purpose, split, pinned, note) -> ResearchContext:
     idx = _index_of(selection)
-    ts = getattr(split, "test_start", None) if split is not None else None
+    # 取数截止于冻结日前或边界首日缺行情时，仍按原登记日拦截后续输入。
+    ts = getattr(split, "pinned_start", None)
+    if ts is None:
+        ts = getattr(split, "test_start", None)
     if key in _UNPINNED_KEYS:
         boundary = "synthetic"
     elif split is None or ts is None:

@@ -135,17 +135,19 @@ eproposal_rehearsal.json`。`tests/integration/test_reproposal_rehearsal.py`（6
 | OpenD 人工验收准备 | 现场操作单：账户 / 执行库 / 基线 / 限额、操作人 / 许可 / 版本、八场景、R1 / R6 / R8、通知、断线重连重启认领、收尾；状态机顺序避免联调证据进入正式天数 | 等待具体活环境确认 | `docs/OPEND_FIELD_ACCEPTANCE.md`（与 `SIMULATE_ACCEPTANCE.md` 的逐场景模板配合） | 脚本行为：`test_simulate_acceptance.py` | 状态机：验收在专用执行库（不涉及策略）→ 可选 integration（不计证据）→ paper_running（计正式天数）→ 无人值守；收尾必须清仓撤单、重记基线 |
 | 变异复核（复审后） | 运行许可与验收证据、冻结订单意图、快照清单、运行槽、告警与巡检 | 已按决定执行（隔离） | 计划 `C:\QuantAgentEnv\mutation-review\plan_review.json`（528 点，冻结副本 `C:\QuantAgentEnv\mutation-src`）；台账 `tests/meta/measured_modules.json` 的 critical_path_review 末条 | `test_permit_and_evidence_edges.py`、`test_order_intent_edges.py`、`test_snapshot_manifest_edges.py`、`test_running_slot_edges.py`、`test_alerting_edges.py` | 首轮 10184 秒 + strategy_store 重跑 914 秒（导入选路 25 个文件的基线超 300 秒，判为没测，改用直接用到它的 8 个文件）+ 补测约 900 秒。首轮存活 132 个：补用例杀死 117，2 个随冗余写法删掉，等价 13（各配"同一变异施加到函数副本、随机输入逐元素比对"的机械验证，双向，变异工具运行时不会被证明用例误杀）。发现并补上：SQLite 运行槽去掉 `BEGIN IMMEDIATE` 没有用例发现；主库旁的 `-journal` 判定没有用例；验收判定恰好在开盘 / 收盘那一刻的边界；买单恰好等于可用资金、空头按绝对值占用资金。删掉三处冗余写法；改写后的行上新增的 3 个点（含冻结之后改写的 `_acc`）都已单点复核（杀死）。未测量点数 2837 → 2357。未覆盖：order_manager（cycle_plan）、backup（_committed_state）、execution_store（events_of）新增的点不在本轮模块里 |
 
-## 正式前向准备核对（2026-12-12）
+## 正式前向准备核对（2026-12-20）
 
-环境及联合恢复核对版本 `1ceb877`，证据目录 `C:\QuantAgentEnv\preflight-20261210`。研究边界登记核对版本 `cae79c6`，本次证据目录 `C:\QuantAgentEnv\preflight-20261212\momentum`。
+环境及联合恢复核对版本 `1ceb877`，证据目录 `C:\QuantAgentEnv\preflight-20261210`。研究边界登记核对版本 `cae79c6`，登记证据目录 `C:\QuantAgentEnv\preflight-20261212\momentum`。动量预演基线 `d62d725`，本轮证据目录 `C:\QuantAgentEnv\preflight-20261220\momentum`。
 
 | 项目 | 状态 | 验证与后续 |
 |---|---|---|
 | 固定版本与依赖 | 🟡 | 已提交基线的 CI 见 `ci.json`。部署解释器的 104 项锁定依赖及 `pip check` 均通过，详见 `deployment-research/environment.json`。本批提交后按部署 SHA 复核运行许可。 |
-| D2 产品备份联合恢复 | ✅ | 部署源 `%LOCALAPPDATA%\QuantAgent`，快照 `snap-20261210T100447Z`。主库 17 张表、调度库 5 个作业、PIT 1 个文件通过校验；`product-restore/joint_verification.json`。 |
+| D2 产品备份联合恢复 | ✅ | 部署源 `%LOCALAPPDATA%\QuantAgent`，快照 `snap-20261210T100447Z`。主库 17 张表、调度库 5 个作业、PIT 1 个文件通过校验；`product-restore/joint_verification.json`。登记后快照 `snap-20261220T135605Z` 复验通过，见本轮 `restore-verification.json`。 |
 | D2 IC 修订 | 🟡 | 部署副本 1,030 条旧值的指标口径均待溯源；本批数值纠错 0 条，修订记录 0 条。补列与回滚在演练库验证。逐行结果见 `deployment-research/ic/writeback_plan.json`。 |
-| D12 研究边界 | ✅ | 部署主库按 `next-session` 登记 `us_broad_large`，Test 起点 2026-12-14，登记人 `Kevin-Hou422`。前后副本核对：边界表补齐 `actor`、`reason` 两列并新增 1 行，其余表一致，放行单边界项通过。见本次 `registered.json`、`readiness.json`。 |
-| D13、D10、D15 与正式许可 | 🧪 | 动量及低成交量候选的表达式校验通过，部署库文本与语法树匹配均为 0。本轮 moomoo 请求覆盖 95 只股票，截止 2026-12-11，OpenD 端口连接超时。动量待行情接通后评估并提交规格、研究门结果与 `spec_hash` 供审批，低成交量列入影子观察。见本次 `moomoo-request.json`；账户联调、通知与正式放行按启动手册执行。 |
+| D12 研究边界 | ✅ | 部署主库按 `next-session` 登记 `us_broad_large`，Test 起点 2026-12-14，登记人 `Kevin-Hou422`。前后副本核对：边界表补齐 `actor`、`reason` 两列并新增 1 行，其余表一致，放行单边界项通过。见登记目录 `registered.json`、`readiness.json`。 |
+| D12 研究上下文 | ✅ | 取数止于冻结日前及首日缺价时，按登记日期保护 Test，按实际行情区间记录曝光。部署副本同一日历修复前后见 `calendar-before.json`、`calendar-after.json`。 |
+| D13 动量预演 | 🟡 | `tools/research/momentum_preview.py` 在工作副本评估动量，低成交量单列观察。95 只股票合成预演通过，见 `synthetic-check.json`。真实 moomoo 日线待 OpenD 登录，正式规格绑定部署因子和专用账户后提交审批。 |
+| D10、D15 与正式许可 | 🧪 | 专用账户、巡检、通知及现场验收按启动手册执行。备份项复核通过，预检见本轮 `readiness-after-backup.json`。 |
 
 ## 交付要求（每批）
 

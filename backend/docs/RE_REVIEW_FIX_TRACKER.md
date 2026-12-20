@@ -43,14 +43,14 @@
 | N08-b | 独立股数 + 现金参考账本覆盖涨跌、现金、空头、费用、部分成交 | ✅ | `tests/unit/backtest_engine/test_engines_match_share_cash_ledger.py`：股数 + 现金 oracle（4 票、空头、借券、D 每日只能部分成交、中途换仓），PaperBroker 与 BacktestEngine 都对到 rel 1e-9；另有区分力前提断言。**先失败**：两套引擎每天偏约 费用率 × 收益率（成交后权重没按成交后净值重新归一，两套一起偏，互相对账看不出）。修：持仓 = 成交权重 × 调仓前市值 / 成交后净值（paper_broker / backtest_engine）。口径：成交记录 `filled_weight` 仍是成交那一刻（相对调仓前市值），持仓表是相对成交后净值 —— 见 position_store 注释。连带改了 12 条按旧口径写的断言（test_paper_broker_accounting 11 条、test_rebalance_accounting 费用 4.95→5.00，后者是我上一轮写错、恰好把这个偏差钉成了期望）；epsilon 守卫组改用零成本券商以保持逐位构造 |
 | N09-a | CLI 不再绕过冻结边界 | ✅ | 审查脚本断言失败；`test_cli_gp_never_hands_frozen_dates_to_gp` |
 | N09-b | 审查其余旧 DataPartitioner 调用，不能只改这一行 | ✅ | **上一轮标 ✅ 是错的**：当时只查了 `DataPartitioner(` 的直接调用，漏了 chat `tool_run_gp_optimization(dataset_name=…)` 经 `load_real_dataset` 对全量 70/30 切 —— 先写的验收测试实测 GP 的 OOS 含 474 个、IS 含 28 个冻结日期。这次改按"所有加载真实数据集的地方"（`load_registry_dataset` / `load_real_dataset` / `load_pit` 全部调用点）逐个查：研究用途的都改走 N09-c 的上下文；`/regime`、`/datasets/{name}/health`、成本校准、日更摄取是行情 / 运营用途，不是选择流程，未改。`test_chat_gp_on_a_named_dataset_never_sees_frozen_dates` |
-| N09-c | CLI / chat / 工作流 / 发现 / 回测 / 验证 / 提案取得同一显式 ResearchContext（dataset / universe / experiment / boundary） | ✅ | `app/core/data_engine/research_context.py`：`open_research(dataset, key, purpose, experiment)` 是研究窗口**唯一**的切法（`research_window` 已删）；上下文带 dataset_key / universe（选择段标的哈希 + 个数）/ experiment（缺省 `settings.research_experiment`）/ purpose / boundary。入口：CLI 4 个、chat（会话 + GP 指定数据集 + Optuna）、工作流 A/B、发现、API（`_resolve_dataset` / `_three_way` / agent / gp / optimize）、验证门、提案。`with ctx.active()` 下的 GP / Optuna 运行把上下文写进 `trial_run_state.context`，拿到冻结段日期 → 不登记、不开始。顺带统一了兜底：`s_three_way_enabled=False` 或验证门 `three_way=False` **关不掉已冻结的边界**（此前 API 与验证门会看全量）；只有"数据太短、又没有边界"才看全量；其它异常不再退回全量（此前 API `_three_way` 与验证门任何异常都退回全量）。`tests/integration/test_research_context.py` 16 条，先写、先看失败（结构检查列出 8 处各自切的地方）。**未做（D12，待定）**：边界仍按 dataset_key 持久化，不按 dataset+universe+experiment 分别登记 —— 现在只是每次运行都带着这三项、可分开看 |
+| N09-c | CLI / chat / 工作流 / 发现 / 回测 / 验证 / 提案取得同一显式 ResearchContext（dataset / universe / experiment / boundary） | ✅ | `app/core/data_engine/research_context.py`：`open_research(dataset, key, purpose, experiment)` 是研究窗口**唯一**的切法（`research_window` 已删）；上下文带 dataset_key / universe（选择段标的哈希 + 个数）/ experiment（缺省 `settings.research_experiment`）/ purpose / boundary。入口：CLI 4 个、chat（会话 + GP 指定数据集 + Optuna）、工作流 A/B、发现、API（`_resolve_dataset` / `_three_way` / agent / gp / optimize）、验证门、提案。`with ctx.active()` 下的 GP / Optuna 运行把上下文写进 `trial_run_state.context`，拿到冻结段日期 → 不登记、不开始。顺带统一了兜底：`s_three_way_enabled=False` 或验证门 `three_way=False` **关不掉已冻结的边界**（此前 API 与验证门会看全量）；只有"数据太短、又没有边界"才看全量；其它异常不再退回全量（此前 API `_three_way` 与验证门任何异常都退回全量）。`tests/integration/test_research_context.py` 16 条，先写、先看失败（结构检查列出 8 处各自切的地方）。D12 按 dataset_key 登记，股票池与实验标识随运行留档。2026-12-20 复核空 Test 和首日缺价场景，登记起点与实际曝光区间分别保留，见 `test_research_context_edges.py` |
 
 ## §2 首轮 F 组的剩余范围（不在 N01–N09 里的）
 
 | 组 | 剩余 | 状态 |
 |---|---|---|
 | F02 | 不是完整的公司行动账本 | ⬜ |
-| F04 | 冻结不能清洗已看过的数据（D12 登记） | ⛔ |
+| F04 | 冻结不能清洗已看过的数据（D12 登记） | ✅ 部署库预登记未来窗口，选择段扣除 20 日隔离期 |
 | F08 | 锁依赖共享存储路径，不同目录的两个部署不共锁 | ✅ | 见 §5.3 |
 | F12 | 协方差有效性、估计误差需研究评估 | ✅ 评估已做 | `docs/MIN_VARIANCE_STUDY.md` + `tools/research/min_variance_study.py`（蒙特卡洛，真协方差已知，三种设计）。结论：① 原最少样本 max(2n, 20) 太低 —— 等波动时 8 因子 20 天，比等权差 10% 以上的概率 86% → 改为 max(15n, 60)，该概率 ≤ 4%（先写用例、先失败）；② 协方差非平稳时多给数据也没有可靠优势 → 不能假定 min_variance 更好，只能由策略门的流程滚动前推 OOS 判断，保持非缺省。没覆盖：厚尾 / 波动聚集、> 8 个因子、收缩强度的选择、真实因子收益上的检验 |
 | F13 | 股本 fallback 是估计；小比例送股只告警不更正；8-K 与 SUE 按时间先后而非期间配对 | ✅ | ① SUE 按盈利期间配对（`pair_announcements`：只用公告日之前已知的财季日历推出公告报告的季；只有更新的季才置空 SUE；推不出 → 按时间，偏保守）；② 股本按自己那条事实的期末日过期（`sh_end`，`METRICS_VERSION` 4）；③ 估计股本（稀释加权平均）进报告 `estimated_shares`；④ 1.15–1.5 倍复权因子跳变（moomoo 路径）持久化 + 估值字段**异常隔离**到口径日晚于跳变日的股本出现为止。先失败（真缺陷复现：同季更正 8-K 把 SUE 置空 2024-05-16→07-24）。**真实数据冒烟**（scratchpad 里 Phase 10 取下的 95 只真实 EDGAR 事实，只读不联网）：面板期内公告推出的财季 vs 之后实际申报的那一季 —— 1988 条一致；26 条不一致中 25 条是"申报之后的 2.02 公告"（更正 / 展望 / 重述，配到已申报那季正是要的行为），1 条（SPGI 2025-02-11）是本地事实缺 FY2024 10-K 净利润造成的对账假象，配对本身正确；12 条推不出。1175 个标的日的 SUE 不再被同季公告误置空。估计股本：ACN / CMCSA / MA / META / NKE / SPG / UPS。疑似送股的隔离需要 moomoo 的复权价，离线没验（单元用例覆盖）。`tests/unit/data_engine/test_fundamentals_sue_visibility.py`、`test_fundamentals_share_counts.py`、`test_fundamentals_split_detection.py` |
@@ -78,13 +78,13 @@
 | D5 | 先补 N01–N09 与恢复关键路径的变异复核 | ⛔（小时级，按约定先问） |
 | D6 / D7 | 保持关 / 保留 NaN | 现状即如此 |
 | D8 | 不做新闻稿级 SUE，先把名称 / 期间 / 配对写清 | ✅ 名称已改；期间配对见 F13 ①，配对结果进报告 `sue_pairing` |
-| D9 | 允许预热，**优先实现** | ⛔ |
+| D9 | 允许预热，**优先实现** | ✅ 预热历史与评分日期分离，见决策台账 D9 |
 | D10 | 人工监督的独立验收 | 🧪 |
 | D11 | 改成分模式说明 | ✅ |
-| D12 | 显式登记 dataset + 日期，保守取最早曝光起点 | ⛔（已加只读查询 `earliest_exposed_start`） |
-| D13 | N05 修好后重新提案，不手工补哈希 | ⛔（条件已具备） |
-| D14 | T 收盘冻结、T+1 按规则执行，回测 / IC 同步重算并版本化 | ⛔ |
-| D15 | 落地一个通知渠道，区分正常 no-op 与异常跳过 | ⛔ |
+| D12 | 显式登记 dataset + 日期，保守取最早曝光起点 | ✅ 按后续决定采用未来窗口，`us_broad_large` 自 2026-12-14 起冻结 |
+| D13 | N05 修好后重新提案，不手工补哈希 | 🟡 动量隔离预演通过合成数据核对，moomoo 评估与部署规格审批见 `UNATTENDED_START.md` §5 |
+| D14 | T 收盘冻结、T+1 按规则执行，回测 / IC 同步重算并版本化 | 🟡 c2 已接入，部署库旧 IC 保留原值待溯源 |
+| D15 | 落地一个通知渠道，区分正常 no-op 与异常跳过 | 🧪 桌面通知待实际启动方式下确认 |
 | — | 路线图删掉"全部修复"、改原表而非追加脚注 | ✅ |
 
 ## §7 走到正式前向还要做的

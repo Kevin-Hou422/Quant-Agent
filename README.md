@@ -840,14 +840,16 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
 - **Open** (per-item status in `backend/docs/DECISION_IMPLEMENTATION_TRACKER.md`): a moomoo evaluation and an executable
   momentum proposal for operator approval in the deployment database (D13); on-site checks before unattended running — a
   desktop test notification confirmed visible by a person (D15) and the intraday breaker watchdog run
-  against a live OpenD (D10). The 2026-12-10 production snapshot passed restore checks for 17 main database tables,
+  against a live OpenD (D10). The 2026-12-20 production snapshot passed restore checks for 17 main database tables,
   five scheduler jobs and one PIT file. The configured main database contains 1,030 factor records and
   zero strategy configurations. The deployment interpreter matches all 104 locked versions. Historical IC values
   retain their legacy status pending provenance. The momentum and low-volume expressions both passed DSL validation;
   the deployment database contains zero matching syntax trees. Kevin-Hou422 registered 2026-12-14 as the
-  Test start for us_broad_large under the next-session rule (D12). The boundary passed the deployment
-  readiness check. The 95-stock history request stopped at the local OpenD connection. Momentum awaits
-  research-gate results and a proposal hash. Low volume is reserved for shadow observation
+  Test start for us_broad_large under the next-session rule (D12). Research retains the registered cutoff
+  even when the panel ends before Test. The isolated momentum preview uses the preceding exchange session
+  as the final request date and applies the configured embargo. A synthetic 95-stock run covered both
+  research gates and whole-share order sizing. The moomoo run awaits OpenD sign-in. The final proposal
+  binds the dedicated SIMULATE account and the deployment factor ID. Low volume stays in shadow observation
   (`backend/docs/UNATTENDED_START.md`). Not built: the full corporate-action ledger (unknown corporate
   actions are already quarantined, see above).
 - **Phase 13/14 — red-team agent, fully autonomous mode, validation-period operations.**

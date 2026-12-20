@@ -511,6 +511,8 @@ class ThreeWaySplit:
     frozen_by:    str = "years"
     degraded:     bool = False
     boundary:     str = ""
+    # 持久化的冻结起点。test_start / test_end 仍表示本次实际取到的 Test 区间。
+    pinned_start: Optional[pd.Timestamp] = None
 
     @property
     def test_key(self) -> str:
@@ -529,6 +531,7 @@ class ThreeWaySplit:
             "frozen_by":  self.frozen_by,
             "degraded":   self.degraded,
             "boundary":   self.boundary,
+            "pinned_start": str(self.pinned_start.date()) if self.pinned_start is not None else None,
         }
 
 
@@ -656,6 +659,7 @@ class ThreeWayPartitioner:
             test_start=dates[test_lo] if n_test > 0 else None,
             test_end=dates[-1] if n_test > 0 else None,
             frozen_by=frozen_by, degraded=degraded,
+            pinned_start=pd.Timestamp(test_start) if test_start is not None else None,
         )
         logger.info(
             "三段切分 | IS=%d | embargo=%d | Validate=%d | embargo=%d | Test=%d [%s] | 冻结口径=%s%s",

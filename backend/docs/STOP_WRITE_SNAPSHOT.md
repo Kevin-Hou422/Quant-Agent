@@ -126,6 +126,8 @@ python tools\ops\recovery_drill.py --from-snapshot <BACKUP_DIR>\snap-… --work 
 | `formal_days` / `evidence` / `signal_archive` | 正式前向天数、证据行数、信号存档最后一天 |
 | `frozen_boundaries` | 登记过的研究边界 |
 
+**研究边界登记后复验（2026-12-20）**：部署解释器生成 `snap-20261220T135605Z`，`cross_item_consistent=true`。隔离恢复覆盖主库 17 张表、调度库 5 个作业与 1 个 PIT 文件。恢复主库与当日独立冻结副本逐表核对通过，`us_broad_large` 的 Test 起点为 2026-12-14，登记人为 `Kevin-Hou422`。验收记录见 `C:\QuantAgentEnv\preflight-20261220\momentum\restore-verification.json`。
+
 ## 4. 恢复之后、上线之前（只有真要换回活库时）
 
 1. 换回活库要你确认，本清单不提供命令。

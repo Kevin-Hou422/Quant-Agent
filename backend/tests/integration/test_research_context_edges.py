@@ -40,6 +40,38 @@ class TestFrozenSegmentCheck:
             ctx.check_panels([upto])
         ctx.check_panels([{k: v.loc[:start - pd.Timedelta(days=1)] for k, v in ds.items()}])
 
+    def test_pre_boundary_only_input_retains_the_registered_cutoff(self, pinned):
+        ds, start = pinned
+        early = {k: v.loc[v.index < start] for k, v in ds.items()}
+        ctx = rc.open_research(early, KEY, "proposal")
+        assert ctx.test_start == str(start.date()) and ctx.pinned
+        assert ctx.boundary == "registered" and ctx.formal_boundary_problem() == ""
+        assert ctx.split.n_test == 0 and ctx.split.test_key == "empty"
+        assert ctx.split.test_start is None and ctx.split.test_end is None
+        assert ctx.split.to_dict()["pinned_start"] == ctx.test_start
+        pd.testing.assert_frame_equal(ctx.selection["close"], rc.open_research(ds, KEY, "full").selection["close"])
+        with pytest.raises(rc.FrozenBoundaryError):
+            ctx.check_panels([{"close": ds["close"].loc[[start]]}])
+
+    def test_missing_first_bar_preserves_the_guard_and_actual_exposure_dates(self, pinned):
+        ds, start = pinned
+        missing = {k: v.drop(index=start) for k, v in ds.items()}
+        ctx = rc.open_research(missing, KEY, "proposal")
+        assert ctx.test_start == str(start.date())
+        assert ctx.split.test_start > start
+        assert ctx.split.test_key.startswith(str(ctx.split.test_start.date()))
+        with pytest.raises(rc.FrozenBoundaryError):
+            ctx.check_panels([{"close": ds["close"].loc[[start]]}])
+
+    def test_legacy_cutoff_still_requires_registration_on_an_early_panel(self, fresh_db):
+        from app.db.trial_ledger import BoundaryStore
+        ds = _make_dataset(900, 10)
+        start = ds["close"].index[-1] + pd.Timedelta(days=1)
+        BoundaryStore().pin(KEY, start, frozen_by="years")
+        ctx = rc.open_research(ds, KEY, "validation_gate")
+        assert ctx.boundary == "unconfirmed" and ctx.pinned
+        assert ctx.formal_boundary_problem()
+
 
 class TestThreeWaySwitch:
 
