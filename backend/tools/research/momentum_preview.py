@@ -8,6 +8,7 @@ import os
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from app.config import settings
@@ -50,6 +51,77 @@ def _load_history(cutoff: pd.Timestamp) -> dict:
     return panel
 
 
+def _compare(close: pd.DataFrame, net: pd.Series, starts: list) -> dict:
+    """D16 历史比较。每段初始收盘归一，两本账从同一日、同一净值起算。"""
+    from app.core.benchmark import freeze_universe, ew_universe_return
+    from app.core.portfolio_manager.strategy_gate import _sharpe
+
+    first = net.index[0]
+    if (not net.index.equals(close.loc[first:].index) or not net.index.is_unique
+            or not net.index.is_monotonic_increasing or not np.isfinite(net).all()):
+        raise PreviewRefused("基准与净收益日期或数值异常")
+    initial = pd.DatetimeIndex(starts)
+    if initial[0] != first or not initial.is_unique or not net.loc[initial].eq(0).all():
+        raise PreviewRefused("比较起点须为空仓初始收盘")
+    universe = freeze_universe(close.columns)
+    if universe["n"] != close.shape[1]:
+        raise PreviewRefused("基准成分重复")
+    # 完整面板的向量化路径与 b2 单日公式相同。缺价时由 b2 处理持有和恢复。
+    if np.isfinite(close.to_numpy()).all() and (close > 0).all().all():
+        ew = close.pct_change(fill_method=None).loc[net.index].mean(axis=1, skipna=False)
+    else:
+        ew = pd.Series([ew_universe_return(close, day, universe["tickers"])["return"]
+                        for day in net.index], index=net.index, dtype=float)
+    ew.loc[initial] = 0.0
+    if not np.isfinite(ew).all():
+        raise PreviewRefused("等权基准估值异常")
+
+    def summary(series):
+        equity = (1 + series).cumprod()
+        days = (series.index[-1] - first).days
+        return dict(cumulative=float(equity.iloc[-1] - 1),
+                    cagr=float(equity.iloc[-1] ** (365.25 / days) - 1),
+                    drawdown=float((equity / equity.cummax() - 1).min()),
+                    sharpe=_sharpe(series))
+
+    strategy, benchmark = summary(net), summary(ew)
+    return dict(name=universe["name"], version=universe["rules_version"], n=universe["n"],
+                start=str(first.date()), end=str(net.index[-1].date()), days=len(net),
+                initial_closes=[str(d.date()) for d in initial], strategy=strategy, benchmark=benchmark,
+                cumulative_difference=strategy["cumulative"] - benchmark["cumulative"],
+                cagr_difference=strategy["cagr"] - benchmark["cagr"])
+
+
+def _comparisons(selected, signals, verdict):
+    from app.core.portfolio_manager.strategy_gate import (
+        StrategyGate, _single_factor_oos, strategy_net_returns, _sharpe,
+    )
+
+    spec = verdict["executable_spec"]
+    gate = StrategyGate(aum=spec["aum"], method=spec["method"])
+    frozen, _ = strategy_net_returns(
+        signals, selected, aum=gate.aum, method=gate.method,
+        fixed_combo_weights=spec["combo_weights"], no_trade_band=spec["no_trade_band"],
+    )
+    if round(_sharpe(frozen), 4) != verdict["sharpe"]:
+        raise PreviewRefused("冻结规格重放与研究门结果不符")
+    close = selected["close"]
+    full = frozen.reindex(close.index, fill_value=0.0)
+    comparisons = {
+        "selection_including_warmup": _compare(close, full, [full.index[0]]),
+        "frozen_spec": _compare(close, frozen, [frozen.index[0]]),
+    }
+    procedure = verdict["procedure_oos"]
+    if procedure["evaluated"]:
+        oos, folds = _single_factor_oos(
+            signals, selected, gate.aum, gate.method, gate.n_segments, gate.embargo_days, None,
+        )
+        if folds != procedure["segments"] or not np.isclose(_sharpe(oos), procedure["sharpe"]):
+            raise PreviewRefused("前推重放与研究门结果不符")
+        comparisons["procedure_oos"] = _compare(close, oos, [f["start"] for f in folds])
+    return comparisons
+
+
 def _evaluate() -> dict:
     boundary = BoundaryStore().status(DATASET)
     if boundary is None or boundary[1] != "registered":
@@ -88,6 +160,7 @@ def _evaluate() -> dict:
         "scope": "isolated_preview", "candidate_id_in_copy": key, "shadow_only": SHADOW,
         "input": identify(selected, price_source=settings.price_source).to_dict(),
         "context": ctx.describe(), "factor_gate": factor.to_dict(), "strategy": verdict,
+        "comparisons": _comparisons(selected, {key: signal}, verdict),
     }
 
 

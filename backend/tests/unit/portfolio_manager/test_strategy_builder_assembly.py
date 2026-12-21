@@ -130,11 +130,12 @@ def wiring(monkeypatch):
             seen["gate"].append({"aum": aum, "method": method})
 
         def evaluate(self, signals, dataset, cost_params=None, fixed_combo_weights=None,
-                     no_trade_band=None):
+                     no_trade_band=None, single_factor_oos=False):
             # 复审 2026-10-19 N05：提案会调两次 —— 冻结规格本身、流程的滚动前推
             seen["gate"][-1]["cost_params"] = cost_params
             seen["gate"][-1].setdefault("calls", []).append(
-                {"fixed_combo_weights": fixed_combo_weights, "no_trade_band": no_trade_band})
+                {"fixed_combo_weights": fixed_combo_weights, "no_trade_band": no_trade_band,
+                 "single_factor_oos": single_factor_oos})
             return _Verdict()
 
     class _RiskGate:
@@ -585,6 +586,11 @@ class TestPaperGrading:
             build_strategy_config({"f1": _sig(1)}, _panel(), aum=1e5)
         assert wiring.seen["grade"][0]["passed"] is True
         assert wiring.seen["grade"][0]["sharpe"] == 1.2
+        procedure = wiring.seen["gate"][-1]
+        assert procedure["cost_params"] is None
+        assert procedure["calls"] == [
+            {"fixed_combo_weights": None, "no_trade_band": None, "single_factor_oos": True}
+        ]
 
 
 # ===========================================================================

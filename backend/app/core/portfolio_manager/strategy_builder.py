@@ -50,6 +50,7 @@ def build_strategy_config(
 
     # 成本口径：None → **grounded 真实成本**（绝不用机构默认，见 §J / strategy_gate.resolve_cost_params）
     from app.core.portfolio_manager.strategy_gate import resolve_cost_params
+    supplied_costs = cost_params
     cost_params = resolve_cost_params(dataset, aum, cost_params)
 
     # 降级留痕：任何一步失败都记进来，随 verdict 一起持久化 ——
@@ -117,10 +118,18 @@ def build_strategy_config(
         degraded.append(f"strategy_gate_failed: {exc}")
     try:
         gate = StrategyGate(aum=aum, method=method)
-        wf = gate.evaluate(signals, dataset, cost_params=cost_params, no_trade_band=band)
+        if len(signals) == 1:
+            wf = gate.evaluate(signals, dataset, cost_params=supplied_costs, single_factor_oos=True)
+        else:
+            wf = gate.evaluate(signals, dataset, cost_params=cost_params, no_trade_band=band)
         gates["procedure_oos"] = {"evaluated": True, "passed": bool(wf.passed), "sharpe": wf.sharpe,
                                   "deflated_sharpe": wf.deflated_sharpe, "t_stat": wf.t_stat,
-                                  "reasons": list(wf.reasons), "scope": "walk_forward_refit_of_the_procedure"}
+                                  "reasons": list(wf.reasons), "scope": "walk_forward_refit_of_the_procedure",
+                                  "method": "single_factor_execution_refit" if len(signals) == 1 else "combo_refit",
+                                  "scored_days": getattr(wf, "scored_days", 0),
+                                  "segments": getattr(wf, "segments", [])}
+        if getattr(wf, "scored_days", None) == 0:
+            gates["procedure_oos"].update(evaluated=False, error="；".join(wf.reasons))
     except Exception as exc:
         logger.error("[strategy_builder] 流程 OOS 评估失败（无证据）: %s", exc)
         gates["procedure_oos"] = {"evaluated": False, "passed": False, "error": str(exc)}

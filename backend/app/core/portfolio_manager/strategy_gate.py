@@ -155,7 +155,8 @@ def strategy_net_returns(factor_signals: Signals, dataset: WidePanel,
                          cost_params=None, apply_risk: bool = True,
                          walk_forward_folds: Optional[int] = None,
                          fixed_combo_weights: Optional[Dict[str, float]] = None,
-                         no_trade_band: Optional[float] = None) -> Tuple[pd.Series, pd.DataFrame]:
+                         no_trade_band: Optional[float] = None,
+                         score_start: Optional[pd.Timestamp] = None) -> Tuple[pd.Series, pd.DataFrame]:
     """
     把多因子信号经 PortfolioManager 合成组合权重，再经 BacktestEngine 得**策略净收益序列**。
     返回 (net_returns, composite_signal)。
@@ -177,6 +178,8 @@ def strategy_net_returns(factor_signals: Signals, dataset: WidePanel,
         volume = pd.DataFrame(1e6, index=prices.index, columns=prices.columns)
 
     cp = resolve_cost_params(dataset, aum, cost_params)
+    if score_start is not None and not apply_risk:
+        raise ValueError("分折评分要求启用组合风控")
     if not apply_risk:
         tg = _sc.generate_targets(factor_signals, dataset, aum=aum, method=method, limits=None, band=0.0,
                                   cost_params=cp, fixed_combo_weights=fixed_combo_weights,
@@ -190,7 +193,7 @@ def strategy_net_returns(factor_signals: Signals, dataset: WidePanel,
             tg = _sc.generate_targets(factor_signals, dataset, aum=aum, method=method,
                                       limits=risk_limits_from_settings(), band=band, cost_params=cp,
                                       fixed_combo_weights=fixed_combo_weights,
-                                      walk_forward_folds=walk_forward_folds,
+                                      walk_forward_folds=walk_forward_folds, score_start=score_start,
                                       vol_lookback=int(getattr(settings, "risk_vol_lookback", 60)))
         except Exception as exc:
             # 【缺陷 N-3，2026-09-20 修】原先这里是
@@ -213,9 +216,61 @@ def strategy_net_returns(factor_signals: Signals, dataset: WidePanel,
 
     composite = tg.composite
     engine = BacktestEngine(cost_params=cp, initial_capital=aum)
-    result = engine.run(tg.weights, prices, volume, composite, ohlc=dataset)   # 时钟 c2
-    rets = pd.Series(result.net_returns).dropna()
-    return rets, composite
+    result = engine.run(tg.weights, prices, volume, composite, ohlc=dataset)
+    rets = pd.Series(result.net_returns)
+    start = score_start if score_start is not None else _signal_start(factor_signals, fixed_combo_weights)
+    scored = rets.loc[start:]
+    if scored.empty or not np.isfinite(scored).all():
+        raise ValueError("组合评分期净收益异常")
+    return scored, composite.loc[start:]
+
+
+def _signal_start(signals, fixed=None):
+    from app.core.backtest_engine.scoring import first_signal
+    # 取参与组合的成分，保留首个有效信号之后的全部空仓日。
+    active = [s for k, s in signals.items() if fixed is None or fixed.get(k, 0)]
+    if not active:
+        raise ValueError("组合缺少有效成分")
+    return min(s.index[first_signal(s)] for s in active)
+
+
+def _single_factor_oos(signals, panel, aum, method, n_segments, embargo, costs):
+    """单因子权重恒为 1。扩展训练段估计执行参数，每折只计后续净收益。"""
+    from app.config import settings
+    from app.core.backtest_engine.scoring import first_signal, scoring_folds
+    from app.core.backtest_engine.risk_report import MIN_OBS_FOR_SHARPE
+    from app.core.trading_context.context import TradingContext
+
+    key, signal = next(iter(signals.items()))
+    if not signal.index.equals(panel["close"].index):
+        raise ValueError("信号与行情日期不一致")
+    folds = scoring_folds(panel, first_signal(signal), n_segments, embargo)
+    parts, details = [], []
+    for f in folds:
+        train = {k: v.loc[:f.is_end] for k, v in panel.items()}
+        history = {k: v.loc[:f.oos_end] for k, v in panel.items()}
+        cp = resolve_cost_params(train, aum, costs)
+        if cp is None:
+            raise ValueError("训练段交易成本推导失败")
+        band = float(settings.pm_no_trade_band)
+        if band <= 0:
+            band = float(TradingContext(aum=aum).analyze(train).rebalance_band)
+        if not np.isfinite(band) or band < 0:
+            raise ValueError("训练段免交易带无效")
+        sub = signal.loc[:f.oos_end]
+        if f.oos_days < MIN_OBS_FOR_SHARPE or not np.isfinite(sub.loc[f.oos_start].to_numpy()).any():
+            raise ValueError(f"第 {f.fold_idx + 1} 折样本外有效观测不足")
+        r, _ = strategy_net_returns(
+            {key: sub}, history, aum=aum, method=method, cost_params=cp,
+            fixed_combo_weights={key: 1.0}, no_trade_band=round(band, 10), score_start=f.oos_start,
+        )
+        if not r.index.equals(signal.loc[f.oos_start:f.oos_end].index):
+            raise ValueError("样本外收益与分折日历不一致")
+        parts.append(r)
+        details.append(dict(train_end=str(f.is_end.date()), start=str(f.oos_start.date()),
+                            end=str(f.oos_end.date()), days=len(r), band=round(band, 10),
+                            spread_bps=float(cp.spread_bps), sharpe=_sharpe(r)))
+    return pd.concat(parts), details
 
 
 def _sharpe(rets: pd.Series, tdays: float = 252.0) -> float:
@@ -259,12 +314,15 @@ class StrategyValidationResult:
     #: ``cscv`` = Bailey 2015 原版（块直接相邻，边界泄漏会**低估** PBO）。
     #: 必须跟着数字一起返回 —— 两种口径的 0.42 不是同一个 0.42。
     pbo_method:         str = "none"
+    scored_days:        int = 0
+    segments:           List[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
             "passed": self.passed, "n_factors": self.n_factors, "factors": self.factors,
             "reasons": self.reasons, "sharpe": round(self.sharpe, 4),
-            "n_segments": self.n_segments,
+            "n_segments": self.n_segments, "scored_days": self.scored_days,
+            "segments": self.segments,
             "min_seg_sharpe": round(self.min_seg_sharpe, 4),
             "pct_seg_positive": round(self.pct_seg_positive, 4),
             "deflated_sharpe": round(self.deflated_sharpe, 4),
@@ -326,7 +384,8 @@ class StrategyGate:
     def evaluate(self, factor_signals: Signals, dataset: WidePanel,
                  cost_params=None, n_trials: Optional[int] = None,
                  fixed_combo_weights: Optional[Dict[str, float]] = None,
-                 no_trade_band: Optional[float] = None) -> StrategyValidationResult:
+                 no_trade_band: Optional[float] = None,
+                 single_factor_oos: bool = False) -> StrategyValidationResult:
         from app.core.backtest_engine.performance_analyzer import deflated_sharpe_from_returns
 
         factors = list(factor_signals)
@@ -376,13 +435,20 @@ class StrategyGate:
 
         # ---- 策略净收益 ----
         try:
-            # 审计 F10：组合权重按与分段相同的边界**滚动前推**拟合 —— 否则每一段收益都
-            # 来自用全样本（含该段本身）拟合出的权重，"分段 OOS"名不副实。
-            rets, _ = strategy_net_returns(factor_signals, dataset, aum=self.aum,
-                                           method=self.method, cost_params=cost_params,
-                                           walk_forward_folds=self.n_segments,
-                                           fixed_combo_weights=fixed_combo_weights,
-                                           no_trade_band=no_trade_band)
+            if single_factor_oos:
+                if len(factors) != 1 or fixed_combo_weights is not None or no_trade_band is not None:
+                    raise ValueError("单因子前推要求独立估计各折执行参数")
+                rets, res.segments = _single_factor_oos(
+                    factor_signals, dataset, self.aum, self.method, self.n_segments,
+                    self.embargo_days, cost_params,
+                )
+            else:
+                rets, _ = strategy_net_returns(factor_signals, dataset, aum=self.aum,
+                                               method=self.method, cost_params=cost_params,
+                                               walk_forward_folds=self.n_segments,
+                                               fixed_combo_weights=fixed_combo_weights,
+                                               no_trade_band=no_trade_band)
+            res.scored_days = len(rets)
         except Exception as exc:  # fail-closed
             logger.warning("[strategy_gate] 策略回测失败 → 不通过: %s", exc)
             res.reasons = [f"策略回测失败: {exc}"]
@@ -404,8 +470,13 @@ class StrategyGate:
             return res
 
         # ---- 1. 分段 OOS 全为正（时序稳健，非均值为正）----
-        segs = np.array_split(rets.values, self.n_segments)
-        seg_sharpes = [_sharpe(pd.Series(s)) for s in segs if len(s) >= 5]
+        if not single_factor_oos:
+            for idx in np.array_split(np.arange(len(rets)), self.n_segments):
+                if len(idx) >= 5:
+                    segment = rets.iloc[idx]
+                    res.segments.append(dict(start=str(segment.index[0])[:10], end=str(segment.index[-1])[:10],
+                                             days=len(idx), sharpe=_sharpe(segment)))
+        seg_sharpes = [s["sharpe"] for s in res.segments]
         res.n_segments = len(seg_sharpes)
         res.sharpe = _sharpe(rets)
         if seg_sharpes:
@@ -422,6 +493,8 @@ class StrategyGate:
             dsr = deflated_sharpe_from_returns(rets, n_trials=n_trials)
             mu, sd = float(np.mean(rets.values)), float(np.std(rets.values, ddof=1))
             tstat = (mu / sd) * np.sqrt(len(rets)) if sd > 1e-12 else 0.0
+            if not np.isfinite([dsr, tstat]).all():
+                raise ValueError("组合 DSR 或 t 值无效")
             res.deflated_sharpe = float(dsr)
             res.t_stat = float(tstat)
             if dsr <= self.dsr_threshold:

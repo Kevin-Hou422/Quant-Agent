@@ -433,22 +433,24 @@ export interface WalkForwardFoldReport {
   oos_end:      string
   is_days:      number
   oos_days:     number
-  is_sharpe:    number
-  oos_sharpe:   number
-  oos_maxdd:    number
-  oos_turnover: number
-  oos_ic_ir:    number
-  overfitting:  number
+  scored_days?: number
+  is_sharpe:    number | null
+  oos_sharpe:   number | null
+  oos_maxdd:    number | null
+  oos_turnover: number | null
+  oos_ic_ir:    number | null
+  overfitting:  number | null
 }
 
 export interface WalkForwardResult {
   dsl:              string
   n_folds:          number
-  mean_oos_sharpe:  number
-  std_oos_sharpe:   number
-  min_oos_sharpe:   number
-  pct_positive:     number
-  mean_overfitting: number
+  valid_folds?:     number
+  mean_oos_sharpe:  number | null
+  std_oos_sharpe:   number | null
+  min_oos_sharpe:   number | null
+  pct_positive:     number | null
+  mean_overfitting: number | null
   fold_reports:     WalkForwardFoldReport[]
 }
 

@@ -548,14 +548,15 @@ export function useQuantWorkspace() {
       store.setWalkForwardResult(wf)
       store.setAnalysisTab('walkforward')
 
-      store.appendLog(`[WF] Completed ${wf.n_folds} folds`)
-      store.appendLog(`[WF] Mean OOS Sharpe: ${wf.mean_oos_sharpe.toFixed(4)} ± ${wf.std_oos_sharpe.toFixed(4)}`)
-      store.appendLog(`[WF] Min OOS Sharpe:  ${wf.min_oos_sharpe.toFixed(4)}`)
-      store.appendLog(`[WF] Positive folds:  ${(wf.pct_positive * 100).toFixed(0)}%`)
-      store.appendLog(`[WF] Mean overfitting: ${(wf.mean_overfitting * 100).toFixed(0)}%`)
+      const percent = (v: number | null) => v == null ? 'N/A' : `${(v * 100).toFixed(0)}%`
+      store.appendLog(`[WF] Valid folds: ${wf.valid_folds ?? wf.n_folds}/${wf.n_folds}`)
+      store.appendLog(`[WF] Mean OOS Sharpe: ${wf.mean_oos_sharpe?.toFixed(4) ?? 'N/A'} ± ${wf.std_oos_sharpe?.toFixed(4) ?? 'N/A'}`)
+      store.appendLog(`[WF] Min OOS Sharpe:  ${wf.min_oos_sharpe?.toFixed(4) ?? 'N/A'}`)
+      store.appendLog(`[WF] Positive folds:  ${percent(wf.pct_positive)}`)
+      store.appendLog(`[WF] Mean overfitting: ${percent(wf.mean_overfitting)}`)
       wf.fold_reports.forEach((f) => {
         store.appendLog(
-          `[WF] Fold ${f.fold_idx + 1}: IS=${f.is_sharpe.toFixed(3)} OOS=${f.oos_sharpe.toFixed(3)} ` +
+          `[WF] Fold ${f.fold_idx + 1}: IS=${f.is_sharpe?.toFixed(3) ?? 'N/A'} OOS=${f.oos_sharpe?.toFixed(3) ?? 'N/A'} ` +
           `| ${f.oos_start.slice(0, 10)}→${f.oos_end.slice(0, 10)}`
         )
       })

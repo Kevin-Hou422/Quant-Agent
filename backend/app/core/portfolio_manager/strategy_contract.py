@@ -57,7 +57,8 @@ class StrategyTargets:
 def generate_targets(signals: Signals, dataset: WidePanel, *, aum: float, method: str, limits,
                      band: float, cost_params=None, fixed_combo_weights: Optional[Dict[str, float]] = None,
                      walk_forward_folds: Optional[int] = None, vol_lookback: int = 60,
-                     halt: bool = False, risk: bool = True) -> StrategyTargets:
+                     halt: bool = False, risk: bool = True,
+                     score_start: Optional[pd.Timestamp] = None) -> StrategyTargets:
     """
     信号 → 合成账本 → 目标波动缩放（同一个波动估计）→ 硬约束 →（回撤熔断 → 全 0）→ 无交易带 → 带后硬约束投影。
     **唯一**的目标生成路径（策略门的回测、提案的风控快照、每日循环的模拟账本与券商目标都走这里）。
@@ -102,6 +103,10 @@ def generate_targets(signals: Signals, dataset: WidePanel, *, aum: float, method
     if halt:
         gated = gated * 0.0
         notes.append("drawdown_halt_flatten")
+    if score_start is not None:
+        # 保留历史容量、波动估计。每折从空仓开始，免交易带的持仓记忆同步清零。
+        gated = gated.copy()
+        gated.loc[gated.index < score_start] = 0.0
     weights = _es.band_then_reproject(gated, band, limits, sectors)
     violations = PortfolioRiskGate(limits).check(weights.tail(1), sectors=sectors)
     return StrategyTargets(

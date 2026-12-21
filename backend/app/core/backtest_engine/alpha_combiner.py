@@ -308,7 +308,11 @@ class AlphaCombiner:
     def _winsorize(signal: pd.DataFrame, k: float = 3.0) -> pd.DataFrame:
         """Clip cross-sectional outliers at ±k standard deviations per row."""
         arr = signal.to_numpy(dtype=float)
-        mu  = np.nanmean(arr, axis=1, keepdims=True)
-        sd  = np.nanstd(arr, axis=1, keepdims=True)
-        arr = np.clip(arr, mu - k * sd, mu + k * sd)
+        # 全空预热行保持缺失，避免对空截面求均值或方差。
+        valid = ~np.isnan(arr).all(axis=1)
+        rows = arr[valid]
+        mu = np.nanmean(rows, axis=1, keepdims=True)
+        sd = np.nanstd(rows, axis=1, keepdims=True)
+        arr = arr.copy()
+        arr[valid] = np.clip(rows, mu - k * sd, mu + k * sd)
         return pd.DataFrame(arr, index=signal.index, columns=signal.columns)

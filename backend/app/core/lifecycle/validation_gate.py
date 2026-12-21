@@ -52,9 +52,9 @@ class ValidationResult:
     reasons:         List[str] = field(default_factory=list)   # 未通过的原因（通过则空）
     # 指标（供审计/前端展示）
     n_folds:         int = 0
-    min_oos_sharpe:  float = 0.0
-    mean_oos_sharpe: float = 0.0
-    pct_folds_positive: float = 0.0
+    min_oos_sharpe:  Optional[float] = None
+    mean_oos_sharpe: Optional[float] = None
+    pct_folds_positive: Optional[float] = None
     deflated_sharpe: float = 0.0
     t_stat:          float = 0.0        # 夏普 t 统计量（Harvey-Liu-Zhu 门槛用）
     n_trials:        int = 1            # DSR 去膨胀用的累计 trial 数（S.3：全局）
@@ -72,14 +72,17 @@ class ValidationResult:
     research_boundary: str = ""
     #: 2026-10-22 D1：用到基本面字段 → 只是选择段诊断，永远不给通过
     diagnostic_only: bool = False
+    valid_folds: int = 0
+    fold_reports: List[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
             "passed": self.passed, "dsl": self.dsl, "reasons": self.reasons,
-            "n_folds": self.n_folds,
-            "min_oos_sharpe": round(self.min_oos_sharpe, 4),
-            "mean_oos_sharpe": round(self.mean_oos_sharpe, 4),
-            "pct_folds_positive": round(self.pct_folds_positive, 4),
+            "n_folds": self.n_folds, "valid_folds": self.valid_folds,
+            "fold_reports": self.fold_reports,
+            "min_oos_sharpe": round(self.min_oos_sharpe, 4) if self.min_oos_sharpe is not None else None,
+            "mean_oos_sharpe": round(self.mean_oos_sharpe, 4) if self.mean_oos_sharpe is not None else None,
+            "pct_folds_positive": round(self.pct_folds_positive, 4) if self.pct_folds_positive is not None else None,
             "deflated_sharpe": round(self.deflated_sharpe, 4),
             "t_stat": round(self.t_stat, 4),
             "n_trials": self.n_trials,
@@ -209,12 +212,16 @@ class ValidationGate:
             try:
                 wf = self._walk_forward(dsl, gate_panel)
                 res.n_folds = wf.n_folds
-                res.min_oos_sharpe = float(wf.min_oos_sharpe)
-                res.mean_oos_sharpe = float(wf.mean_oos_sharpe)
-                res.pct_folds_positive = float(wf.pct_positive)
-                if wf.n_folds < self.n_splits:
-                    reasons.append(f"WalkForward 折数不足（{wf.n_folds} < {self.n_splits}）")
-                if wf.min_oos_sharpe <= 0.0:
+                res.valid_folds = getattr(wf, "valid_folds", wf.n_folds)
+                res.fold_reports = [r.to_dict() for r in getattr(wf, "fold_reports", [])]
+                res.min_oos_sharpe = wf.min_oos_sharpe
+                res.mean_oos_sharpe = wf.mean_oos_sharpe
+                res.pct_folds_positive = wf.pct_positive
+                if res.valid_folds < self.n_splits or res.valid_folds != wf.n_folds:
+                    reasons.append(f"WalkForward 有效折数不足（{res.valid_folds}/{self.n_splits}）")
+                if wf.min_oos_sharpe is None or not np.isfinite(wf.min_oos_sharpe):
+                    reasons.append("WalkForward 缺少有效样本外夏普")
+                elif wf.min_oos_sharpe <= 0.0:
                     reasons.append(
                         f"存在 OOS Sharpe ≤ 0 的折（最差={wf.min_oos_sharpe:.3f}，"
                         f"正收益折比={wf.pct_positive*100:.0f}%）"
@@ -226,6 +233,8 @@ class ValidationGate:
             # ---- 2. Deflated Sharpe > 阈值（用全局 trial 数去膨胀）+ 夏普 t ≥ 门槛 ----
             try:
                 dsr, tstat = self._deflated_sharpe_and_tstat(dsl, gate_panel, n_trials)
+                if not np.isfinite([dsr, tstat]).all():
+                    raise ValueError("因子 DSR 或 t 值无效")
                 res.deflated_sharpe = float(dsr)
                 res.t_stat = float(tstat)
                 if dsr <= self.dsr_threshold:
@@ -245,7 +254,7 @@ class ValidationGate:
                 dsl, split, dataset_key or "unknown")
 
         logger.info(
-            "[validation_gate] %s | passed=%s | folds=%d min_oos=%.3f DSR=%.3f | %s",
+            "[validation_gate] %s | passed=%s | folds=%d min_oos=%s DSR=%.3f | %s",
             dsl[:50], res.passed, res.n_folds, res.min_oos_sharpe, res.deflated_sharpe,
             "OK" if res.passed else "; ".join(reasons),
         )
@@ -326,7 +335,11 @@ class ValidationGate:
         proc = SignalProcessor(signal_config()).process(raw)          # 与规格同一份信号参数（时钟 c2）
         weights = SignalWeightedPortfolio(clip_z=3.0).construct(proc)
         result = BacktestEngine().run(weights, prices, volume, proc, ohlc=dataset)
-        return pd.Series(result.net_returns).dropna()
+        from app.core.backtest_engine.scoring import first_signal
+        scored = result.net_returns.iloc[first_signal(proc):]
+        if not np.isfinite(scored).all():
+            raise ValueError("因子评分期净收益异常")
+        return scored
 
     def _deflated_sharpe_and_tstat(self, dsl: str, dataset: WidePanel, n_trials: int):
         """返回 (DSR, 夏普 t 统计量)。t = mean/std·√T（Lo 2002 标准误，忽略自相关）。"""

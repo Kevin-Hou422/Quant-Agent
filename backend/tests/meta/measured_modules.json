@@ -3,12 +3,22 @@
  "_selection_rule": "一个模块可能有多轮测量。取**同一点数下击杀数最高**的那轮 —— 本项目的工作流只往测试里加断言、不删，故固定点数下击杀率单调不减。不用文件 mtime：多模块批次会在单模块复测之后仍在写盘，mtime 会指错。",
  "_note_state_file_missing": "标了 state_file_missing 的模块：A 档确实测量过（台账有逐条存活分析），但当时的 progress 状态文件后来被清理，数字取自台账而非状态文件。重跑一次即可回到自动生成的口径。",
  "totals": {
-  "modules_with_mutants": 114,
-  "total_points": 3606,
-  "total_survived": 173,
-  "total_killed": 3433
+  "modules_with_mutants": 115,
+  "total_points": 3671,
+  "total_survived": 172,
+  "total_killed": 3499
  },
  "modules": {
+  "app/core/backtest_engine/scoring.py": {
+   "points": 15,
+   "survived": 0,
+   "killed": 15,
+   "kill_rate": 100.0,
+   "tests": [
+    "tests/integration/test_research_scoring.py"
+   ],
+   "source": "2026-12-20 研究门隔离复核：替换 0 点，新增及改写 15 点逐点检出。"
+  },
   "app/core/alerting/events.py": {
    "points": 10,
    "killed": 10,
@@ -351,9 +361,10 @@
    "survived": 1,
    "kill_rate": 96.0,
    "tests": [
-    "tests/unit/backtest_engine/test_alpha_combiner.py"
+    "tests/unit/backtest_engine/test_alpha_combiner.py",
+    "tests/integration/test_research_scoring.py"
    ],
-   "source": "progress_d_r13.json",
+   "source": "progress_d_r13.json 2026-12-20 研究门隔离复核：替换 6 点，新增及改写 6 点逐点检出。",
    "all_runs": [
     64.0,
     96.0
@@ -441,15 +452,16 @@
    ]
   },
   "app/core/backtest_engine/realistic_backtester.py": {
-   "points": 37,
-   "killed": 33,
-   "survived": 4,
-   "kill_rate": 89.2,
+   "points": 52,
+   "killed": 49,
+   "survived": 3,
+   "kill_rate": 94.2,
    "tests": [
     "tests/integration/test_supplementary_fixes.py",
-    "tests/unit/backtest_engine/test_realistic_backtester_contracts.py"
+    "tests/unit/backtest_engine/test_realistic_backtester_contracts.py",
+    "tests/integration/test_research_scoring.py"
    ],
-   "source": "progress_final.json",
+   "source": "progress_final.json 2026-12-20 研究门隔离复核：替换 8 点，新增及改写 23 点逐点检出。",
    "all_runs": [
     32.4,
     81.1,
@@ -514,14 +526,15 @@
    ]
   },
   "app/core/data_engine/data_partitioner.py": {
-   "points": 54,
-   "killed": 45,
+   "points": 56,
+   "killed": 47,
    "survived": 9,
-   "kill_rate": 83.3,
+   "kill_rate": 83.9,
    "tests": [
-    "tests/unit/data_engine/test_data_partitioner_split.py"
+    "tests/unit/data_engine/test_data_partitioner_split.py",
+    "tests/integration/test_research_context_edges.py"
    ],
-   "source": "progress_b_rerun_8b.json",
+   "source": "progress_b_rerun_8b.json。2026-12-21 复核 97b0759，pinned_start 的构造与序列化共 2 个新增点，隔离副本逐点检出。",
    "all_runs": [
     18.5,
     81.5,
@@ -936,14 +949,15 @@
    ]
   },
   "app/core/lifecycle/validation_gate.py": {
-   "points": 8,
-   "killed": 6,
+   "points": 15,
+   "killed": 13,
    "survived": 2,
-   "kill_rate": 75.0,
+   "kill_rate": 86.7,
    "tests": [
-    "tests/integration/test_validation_gate_contracts.py"
+    "tests/integration/test_validation_gate_contracts.py",
+    "tests/integration/test_research_scoring.py"
    ],
-   "source": "progress_final2.json",
+   "source": "progress_final2.json 2026-12-20 研究门隔离复核：替换 2 点，新增及改写 9 点逐点检出。",
    "all_runs": [
     25.0,
     75.0
@@ -1054,29 +1068,32 @@
    ]
   },
   "app/core/portfolio_manager/strategy_builder.py": {
-   "points": 8,
-   "killed": 8,
+   "points": 13,
+   "killed": 13,
    "survived": 0,
    "kill_rate": 100.0,
    "tests": [
-    "tests/unit/portfolio_manager/test_strategy_builder_assembly.py"
+    "tests/unit/portfolio_manager/test_strategy_builder_assembly.py",
+    "tests/integration/test_research_scoring.py"
    ],
-   "source": "progress_d_r10.json",
+   "source": "progress_d_r10.json 2026-12-20 研究门隔离复核：替换 0 点，新增及改写 5 点逐点检出。",
    "all_runs": [
     12.5,
     100.0
    ]
   },
   "app/core/portfolio_manager/strategy_gate.py": {
-   "points": 31,
-   "killed": 29,
+   "points": 49,
+   "killed": 47,
    "survived": 2,
-   "kill_rate": 93.5,
+   "kill_rate": 95.9,
    "tests": [
     "tests/unit/portfolio_manager/test_daily_loop_money_and_gates.py",
-    "tests/unit/portfolio_manager/test_strategy_gate_contracts.py"
+    "tests/unit/portfolio_manager/test_strategy_gate_contracts.py",
+    "tests/integration/test_research_scoring.py",
+    "tests/integration/test_momentum_preview.py"
    ],
-   "source": "progress_a_recheck.json",
+   "source": "progress_a_recheck.json 2026-12-20 研究门隔离复核：替换 1 点，新增及改写 19 点逐点检出。",
    "all_runs": [
     0.0,
     77.4,
@@ -1509,15 +1526,16 @@
    ]
   },
   "app/core/portfolio_manager/strategy_contract.py": {
-   "points": 9,
-   "killed": 9,
+   "points": 13,
+   "killed": 13,
    "survived": 0,
    "kill_rate": 100.0,
    "tests": [
     "tests/integration/test_contract_targets_and_permissions.py",
-    "tests/integration/test_strategy_contract.py"
+    "tests/integration/test_strategy_contract.py",
+    "tests/integration/test_research_scoring.py"
    ],
-   "source": "D5 关键路径复核（健康 / 身份 / 时钟 / 规格与结论）：首轮按导入选路 + 存活点补测轮，按变异点取并集",
+   "source": "D5 关键路径复核（健康 / 身份 / 时钟 / 规格与结论）：首轮按导入选路 + 存活点补测轮，按变异点取并集 2026-12-20 研究门隔离复核：替换 0 点，新增及改写 4 点逐点检出。",
    "all_runs": [
     33.3,
     88.9
@@ -1739,10 +1757,10 @@
    ]
   },
   "app/core/data_engine/research_context.py": {
-   "points": 33,
-   "killed": 30,
+   "points": 32,
+   "killed": 29,
    "survived": 3,
-   "kill_rate": 90.9,
+   "kill_rate": 90.6,
    "tests": [
     "tests/integration/test_audit_table_schema.py",
     "tests/integration/test_daily_record_assembly.py",
@@ -1756,7 +1774,7 @@
     "tests/integration/test_trial_ledger_edges.py",
     "tests/unit/portfolio_manager/test_strategy_builder_assembly.py"
    ],
-   "source": "D5 关键路径复核（证据 / 研究计数 / 恢复）：首轮按导入选路 + 存活点补测轮，按变异点取并集",
+   "source": "D5 关键路径复核（证据 / 研究计数 / 恢复）：首轮按导入选路 + 存活点补测轮，按变异点取并集。2026-12-21 复核 97b0759，_build 采用登记起点优先规则，移除原切分判断 1 个已测点。",
    "all_runs": [
     39.4,
     90.9
@@ -1914,7 +1932,7 @@
  "proof_reconciliation": {
   "_doc": "存活变异的处置对账状态。这是本轮交付**已知未闭合**的唯一缺口，写在这里是为了它不会被忘掉。",
   "modules_with_survivors": 57,
-  "total_survivors": 173,
+  "total_survivors": 172,
   "proof_files_in_suite": 44,
   "proof_entries_in_suite": 131,
   "per_file_accounting": "自洽：44 个文件的 PROVEN_EQUIVALENT 条目数与各自声明的存活数逐个相等（由 test_lessons_enforced.py::TestLessonX 强制）",
@@ -1952,9 +1970,9 @@
  },
  "measurement_scope": {
   "_doc": "**已测量的 1980 个点是在旧变异器集合下枚举的。** 外部审计 2026-09-15 用四个微型探针证明那套算子有系统性缺口（`x >= .70` / `x / w` / `a+b` 各 0 个变异点，`a + b + c` 只变第一个加号）。算子补齐后同一份源码枚举出 2843 个点 —— 多出来的这些**从未测量**。写在这里是为了它不会被新数字盖过去。",
-  "measured_points": 3606,
+  "measured_points": 3671,
   "measured_under": "MUTATORS v1（13 个算子，每行每算子只取第一处匹配）",
-  "current_plan_points": 6001,
+  "current_plan_points": 6066,
   "current_plan_under": "MUTATORS v2（22 个算子，枚举每行的全部匹配位置）",
   "unmeasured_points": 2395,
   "newly_in_scope_modules": [
@@ -1982,6 +2000,14 @@
    "app/core/alpha_engine/ic_metrics.py"
   ],
   "per_module_delta": {
+   "app/core/portfolio_manager/strategy_contract.py": {
+    "measured": 13,
+    "now_planned": 16
+   },
+   "app/core/portfolio_manager/strategy_builder.py": {
+    "measured": 13,
+    "now_planned": 27
+   },
    "app/db/process_lock.py": {
     "measured": 1,
     "now_planned": 18
@@ -2069,7 +2095,7 @@
    },
    "app/core/backtest_engine/alpha_combiner.py": {
     "measured": 25,
-    "now_planned": 46
+    "now_planned": 60
    },
    "app/core/backtest_engine/backtest_engine.py": {
     "measured": 15,
@@ -2092,8 +2118,8 @@
     "now_planned": 61
    },
    "app/core/backtest_engine/realistic_backtester.py": {
-    "measured": 37,
-    "now_planned": 50
+    "measured": 52,
+    "now_planned": 71
    },
    "app/core/backtest_engine/risk_report.py": {
     "measured": 32,
@@ -2104,8 +2130,8 @@
     "now_planned": 61
    },
    "app/core/data_engine/data_partitioner.py": {
-    "measured": 54,
-    "now_planned": 65
+    "measured": 56,
+    "now_planned": 146
    },
    "app/core/data_engine/dataset_filters.py": {
     "measured": 54,
@@ -2192,8 +2218,8 @@
     "now_planned": 20
    },
    "app/core/lifecycle/validation_gate.py": {
-    "measured": 8,
-    "now_planned": 14
+    "measured": 15,
+    "now_planned": 38
    },
    "app/core/ml_engine/alpha_evaluator.py": {
     "measured": 22,
@@ -2224,8 +2250,8 @@
     "now_planned": 54
    },
    "app/core/portfolio_manager/strategy_gate.py": {
-    "measured": 31,
-    "now_planned": 43
+    "measured": 49,
+    "now_planned": 67
    },
    "app/core/strategies/baselines.py": {
     "measured": 3,
@@ -2554,6 +2580,12 @@
   ],
   "critical_path_review": [
    {
+    "group": "2026-12-20 研究门评分窗口与单因子前推",
+    "baseline": "482685e",
+    "method": "隔离副本按 MUTATORS v2 的行级替换计划逐点执行，原始用例前后通过。七个模块新增及改写 81 点，补充临界样本后全部检出；替换的 17 个旧点按已测扣减，过拟合分母临界值的历史证明转为已检出。",
+    "scope": "基线重新枚举 6002 点，原清单登记 6001 点。本批计划净增 64 点，已测净增 64 点。补录 97b0759 研究边界新增 2 点及移除 1 点后，当前计划 6066 点，已测 3671 点，差额 2395 点。"
+   },
+   {
     "group": "健康 / 身份 / 时钟 / 规格与结论",
     "timing": "首轮 15990 秒（4.4 小时，隔离环境，选路 = 导入了该模块的测试文件，不含 tests/meta）；补测轮 618 秒（只跑新补的用例）",
     "modules": {
@@ -2816,8 +2848,8 @@
  },
  "survivor_disposition": {
   "_doc": "存活变异的**逐模块**处置对账。外部审计 2026-09-15 指出原来的『每个文件条目数 == 自己声明的存活数』只是文件内自洽，跨文件汇总从未对过账。现在证明键带模块前缀与覆盖点数（`<模块> ×N — 描述`），可以逐模块机械对账。",
-  "total_survivors": 173,
-  "proven_points": 149,
+  "total_survivors": 172,
+  "proven_points": 148,
   "unproven_points": 24,
   "unproven_by_module": {
    "app/core/alpha_engine/fast_ops.py": 3,

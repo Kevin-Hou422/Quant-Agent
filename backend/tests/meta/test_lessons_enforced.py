@@ -322,7 +322,7 @@ class TestLessonB_GatesMustNotFailOpen:
     #: 全库"既不记录也不抛出"的 except 计数上限（棘轮：只许降，不许升）。
     #: 起点 131 → 本轮降到当前值。剩余多为滚动窗口数值兜底、DB bootstrap、
     #: 可选依赖探测等**有理由的**兜底；新增一处就会顶破这个数字。
-    SILENT_EXCEPT_BUDGET = 97
+    SILENT_EXCEPT_BUDGET = 96  # Walk-Forward 缺失指标显式保留，移除转零兜底
 
     def test_silent_except_count_does_not_grow(self):
         import ast as _ast

@@ -320,10 +320,7 @@ class TestWalkForwardAggregation:
         `pct_positive = mean([s > 0 for s in oos_sharpes])` —— **严格大于 0**。
         放宽成 `>=` 会把"夏普恰好为 0"的折算成盈利折，胜率虚高。
 
-        夏普恰好 0.0 是**可达**的：`_f()` 在 oos_report 缺失或指标为 NaN 时
-        兜底成 0.0。这里把其中一折的 OOS 报告打成 None 来精确构造这个值。
-
-        ⚠️ 第一版同样是在测试里自算自比（同义反复），对产品代码毫无约束。
+        构造真实零值，单独验证缺失值的分母规则。
         """
         ds = _dataset(n_days=420, n_tickers=6, seed=9)
         real_run = RealisticBacktester.run
@@ -333,7 +330,7 @@ class TestWalkForwardAggregation:
             calls["n"] += 1
             res = real_run(self, dsl, dataset, oos_dataset=oos_dataset, **kw)
             if calls["n"] == 1:                       # 第一折：制造 oos_sharpe == 0.0
-                object.__setattr__(res, "oos_report", None)
+                object.__setattr__(res.oos_report, "sharpe_ratio", 0.0)
             return res
 
         monkeypatch.setattr(RealisticBacktester, "run", _patched)
@@ -347,15 +344,40 @@ class TestWalkForwardAggregation:
             float(np.mean([s >= 0 for s in oos])), abs=1e-9), (
             "严格大于与大于等于给出了相同的胜率 —— 本用例对该边界不敏感")
 
-    def test_nan_metrics_are_coerced_to_zero(self, wf_result):
-        """
-        `_f(v) = fv if not np.isnan(fv) else 0.0` —— 删掉 `not` 会把**正常数值**
-        统统换成 0，所有折的夏普都变成 0。
-        """
-        assert any(abs(r.is_sharpe) > 1e-12 for r in wf_result.fold_reports), (
-            "所有折的 IS 夏普都是 0 —— NaN 兜底的分支方向疑似反了")
+    def test_sufficient_samples_keep_finite_metrics(self, wf_result):
+        assert any(abs(r.is_sharpe) > 1e-12 for r in wf_result.fold_reports)
         for r in wf_result.fold_reports:
             assert np.isfinite(r.is_sharpe) and np.isfinite(r.oos_sharpe)
+
+    def test_short_folds_remain_missing_in_api_and_block_promotion(self):
+        from app.api.router import _walk_forward_to_response
+        from app.core.lifecycle.validation_gate import ValidationGate
+        ds = _dataset(n_days=250, n_tickers=6, seed=9)
+        wf = WalkForwardBacktester(config=SimulationConfig(), n_splits=3, embargo_days=5).run(DSL, ds)
+        assert wf.valid_folds == 0 and wf.n_folds == 3
+        assert wf.mean_oos_sharpe is None and wf.pct_positive is None
+        assert "N/A" in wf.summary()
+        out = _walk_forward_to_response(DSL, wf)
+        assert out.valid_folds == 0
+        assert all(r.oos_sharpe is None and r.overfitting is None and 0 < r.scored_days < 60
+                   for r in out.fold_reports)
+        gate = ValidationGate(n_splits=3, embargo_days=5, three_way=False, use_global_trials=False)
+        result = gate.evaluate(DSL, ds)
+        assert not result.passed and result.to_dict()["min_oos_sharpe"] is None
+        assert any("有效折数不足" in r for r in result.reasons)
+
+    def test_one_missing_report_is_excluded_from_average_and_keeps_fold(self, monkeypatch):
+        run = RealisticBacktester.run
+        def missing(self, *args, **kwargs):
+            r = run(self, *args, **kwargs)
+            if len(r.is_result.net_returns) < 180:
+                r.oos_report = None
+            return r
+        monkeypatch.setattr(RealisticBacktester, "run", missing)
+        wf = WalkForwardBacktester(config=SimulationConfig(), n_splits=3, embargo_days=5).run(
+            DSL, _dataset(n_days=420, n_tickers=6, seed=9))
+        assert wf.valid_folds == 2 and wf.fold_reports[0].oos_sharpe is None
+        assert wf.mean_oos_sharpe == pytest.approx(np.mean([r.oos_sharpe for r in wf.fold_reports[1:]]))
 
     def test_aggregate_statistics_match_the_folds(self, wf_result):
         oos = [r.oos_sharpe for r in wf_result.fold_reports]
@@ -387,10 +409,9 @@ PROVEN_EQUIVALENT = {
         "同范围的 dataset 切片）都是**恒等操作**，只多打一行日志。"
         "见 test_burn_in_trim_is_idempotent_when_nothing_to_trim。",
 
-    "app/core/backtest_engine/realistic_backtester.py ×1 — L656 `if abs(is_s) > 1e-9 else 0.0` → `>=`":
-        "区分值需要 |is_s| **恰好等于** 1e-9。is_s 是 `_f(is_r.sharpe_ratio)` 的输出，"
-        "由整段回测的均值/标准差算出，无法反解出使其精确等于 1e-9 的输入；"
-        "而它唯一容易取到的特殊值 0.0 在两侧都走 else 分支。",
+    "app/core/backtest_engine/realistic_backtester.py ×0 — 过拟合分母 1e-9 临界值（已检出）":
+        "2026-12-20 由 test_research_scoring.py 的 test_wf_metrics 直接构造 IS 夏普 1e-9，"
+        "验证过拟合指标保持为空，逐点复核检出将 > 替换为 >= 的变异。",
 }
 
 

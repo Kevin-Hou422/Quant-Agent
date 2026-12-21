@@ -708,22 +708,24 @@ class WalkForwardFoldReportSchema(BaseModel):
     oos_end:      str
     is_days:      int
     oos_days:     int
-    is_sharpe:    float
-    oos_sharpe:   float
-    oos_maxdd:    float
-    oos_turnover: float
-    oos_ic_ir:    float
-    overfitting:  float
+    scored_days:  int = 0
+    is_sharpe:    Optional[float]
+    oos_sharpe:   Optional[float]
+    oos_maxdd:    Optional[float]
+    oos_turnover: Optional[float]
+    oos_ic_ir:    Optional[float]
+    overfitting:  Optional[float]
 
 
 class WalkForwardResponse(BaseModel):
     dsl:              str
     n_folds:          int
-    mean_oos_sharpe:  float
-    std_oos_sharpe:   float
-    min_oos_sharpe:   float
-    pct_positive:     float
-    mean_overfitting: float
+    valid_folds:      int
+    mean_oos_sharpe:  Optional[float]
+    std_oos_sharpe:   Optional[float]
+    min_oos_sharpe:   Optional[float]
+    pct_positive:     Optional[float]
+    mean_overfitting: Optional[float]
     fold_reports:     List[WalkForwardFoldReportSchema]
     partition:        Dict[str, Any] = Field(default_factory=dict)
 
@@ -736,6 +738,7 @@ def _walk_forward_to_response(dsl: str, result,
         partition        = partition or {},
         dsl              = result.dsl or dsl,
         n_folds          = result.n_folds,
+        valid_folds      = getattr(result, "valid_folds", result.n_folds),
         mean_oos_sharpe  = result.mean_oos_sharpe,
         std_oos_sharpe   = result.std_oos_sharpe,
         min_oos_sharpe   = result.min_oos_sharpe,

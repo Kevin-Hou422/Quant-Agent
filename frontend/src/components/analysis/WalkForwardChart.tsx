@@ -22,22 +22,26 @@ function StatChip({
 
 // ── Fold row in table ─────────────────────────────────────────────────────────
 
+function percent(v: number | null) {
+  return v == null ? 'N/A' : `${(v * 100).toFixed(0)}%`
+}
+
 function FoldRow({ fold }: { fold: WalkForwardFoldReport }) {
-  const isGood    = fold.oos_sharpe > 0.3
-  const isWarn    = fold.oos_sharpe > 0 && fold.oos_sharpe <= 0.3
-  const overfit   = fold.overfitting > 0.5
+  const isGood    = (fold.oos_sharpe ?? 0) > 0.3
+  const isWarn    = (fold.oos_sharpe ?? 0) > 0 && (fold.oos_sharpe ?? 0) <= 0.3
+  const overfit   = (fold.overfitting ?? 0) > 0.5
   return (
     <tr className="border-b border-slate-800 hover:bg-slate-800/40 transition-colors text-xs">
       <td className="py-1.5 px-2 text-slate-500 font-mono">F{fold.fold_idx + 1}</td>
       <td className="py-1.5 px-2 text-slate-500 font-mono text-[10px]">
-        {fold.oos_start.slice(0, 10)} – {fold.oos_end.slice(0, 10)}
+        {fold.oos_start.slice(0, 10)} – {fold.oos_end.slice(0, 10)} · {fold.scored_days ?? fold.oos_days}/{fold.oos_days}d
       </td>
-      <td className="py-1.5 px-2 text-right font-mono text-sky-300">{fold.is_sharpe.toFixed(3)}</td>
+      <td className="py-1.5 px-2 text-right font-mono text-sky-300">{fold.is_sharpe?.toFixed(3) ?? 'N/A'}</td>
       <td className={`py-1.5 px-2 text-right font-mono ${isGood ? 'text-emerald-400' : isWarn ? 'text-amber-400' : 'text-rose-400'}`}>
-        {fold.oos_sharpe.toFixed(3)}
+        {fold.oos_sharpe?.toFixed(3) ?? 'N/A'}
       </td>
       <td className={`py-1.5 px-2 text-right font-mono ${overfit ? 'text-rose-400' : 'text-slate-400'}`}>
-        {(fold.overfitting * 100).toFixed(0)}%
+        {percent(fold.overfitting)}
       </td>
     </tr>
   )
@@ -58,8 +62,8 @@ function WalkForwardChartInner() {
 
     const folds    = walkForwardResult.fold_reports
     const labels   = folds.map((f) => `F${f.fold_idx + 1}`)
-    const isSharpe = folds.map((f) => +f.is_sharpe.toFixed(4))
-    const oosSharpe= folds.map((f) => +f.oos_sharpe.toFixed(4))
+    const isSharpe = folds.map((f) => f.is_sharpe == null ? null : +f.is_sharpe.toFixed(4))
+    const oosSharpe= folds.map((f) => f.oos_sharpe == null ? null : +f.oos_sharpe.toFixed(4))
     const mean     = walkForwardResult.mean_oos_sharpe
 
     return {
@@ -72,14 +76,15 @@ function WalkForwardChartInner() {
         borderColor: '#334155',
         textStyle: { color: '#e2e8f0', fontSize: 11 },
         formatter: (params: any[]) => {
+          if (!params.length) return ''
           const fold = folds[params[0].dataIndex]
           return [
             `<b>Fold ${fold.fold_idx + 1}</b>`,
             `OOS: ${fold.oos_start.slice(0, 10)} → ${fold.oos_end.slice(0, 10)}`,
-            `IS  Sharpe: <b style="color:#7dd3fc">${fold.is_sharpe.toFixed(3)}</b>`,
-            `OOS Sharpe: <b style="color:${fold.oos_sharpe > 0.3 ? '#34d399' : fold.oos_sharpe > 0 ? '#fbbf24' : '#f87171'}">${fold.oos_sharpe.toFixed(3)}</b>`,
-            `Overfitting: ${(fold.overfitting * 100).toFixed(0)}%`,
-            `IC-IR: ${fold.oos_ic_ir.toFixed(3)}`,
+            `IS  Sharpe: <b style="color:#7dd3fc">${fold.is_sharpe?.toFixed(3) ?? 'N/A'}</b>`,
+            `OOS Sharpe: <b style="color:${(fold.oos_sharpe ?? 0) > 0.3 ? '#34d399' : (fold.oos_sharpe ?? 0) > 0 ? '#fbbf24' : '#f87171'}">${fold.oos_sharpe?.toFixed(3) ?? 'N/A'}</b>`,
+            `Overfitting: ${percent(fold.overfitting)}`,
+            `IC-IR: ${fold.oos_ic_ir?.toFixed(3) ?? 'N/A'}`,
           ].join('<br/>')
         },
       },
@@ -116,14 +121,14 @@ function WalkForwardChartInner() {
           data: oosSharpe.map((v) => ({
             value: v,
             itemStyle: {
-              color: v > 0.3 ? '#10b981' : v > 0 ? '#fbbf24' : '#f87171',
+              color: v == null ? 'transparent' : v > 0.3 ? '#10b981' : v > 0 ? '#fbbf24' : '#f87171',
               borderRadius: [3, 3, 0, 0],
             },
           })),
         },
         {
           name: 'Mean OOS', type: 'line', symbol: 'none',
-          data: oosSharpe.map(() => +mean.toFixed(4)),
+          data: oosSharpe.map(() => mean == null ? null : +mean.toFixed(4)),
           lineStyle: { color: '#10b981', type: 'dashed', width: 1.5, opacity: 0.7 },
           silent: true,
         },
@@ -148,9 +153,11 @@ function WalkForwardChartInner() {
   }
 
   const wf   = walkForwardResult
-  const pctP = wf.pct_positive * 100
-  const isStable   = wf.mean_oos_sharpe > 0.3 && pctP >= 60
-  const isWarn     = wf.mean_oos_sharpe > 0 && (wf.mean_oos_sharpe <= 0.3 || pctP < 60)
+  const valid = wf.valid_folds ?? wf.n_folds
+  const complete = valid === wf.n_folds
+  const pctP = (wf.pct_positive ?? 0) * 100
+  const isStable   = complete && (wf.mean_oos_sharpe ?? 0) > 0.3 && pctP >= 60
+  const isWarn     = (wf.mean_oos_sharpe ?? 0) > 0 && ((wf.mean_oos_sharpe ?? Infinity) <= 0.3 || pctP < 60)
 
   const overallIcon = isStable
     ? <CheckCircle2 size={13} className="text-emerald-400" />
@@ -164,7 +171,7 @@ function WalkForwardChartInner() {
       <div className="flex items-center gap-2 mb-1">
         {overallIcon}
         <span className={`text-xs font-semibold ${isStable ? 'text-emerald-400' : isWarn ? 'text-amber-400' : 'text-rose-400'}`}>
-          {isStable ? 'Stable' : isWarn ? 'Marginal' : 'Unstable'} — {wf.n_folds}-fold Walk-Forward
+          {!complete ? 'Insufficient sample' : isStable ? 'Stable' : isWarn ? 'Marginal' : 'Unstable'} — {valid}/{wf.n_folds} valid folds
         </span>
       </div>
 
@@ -172,33 +179,33 @@ function WalkForwardChartInner() {
       <div className="flex gap-1.5 flex-wrap">
         <StatChip
           label="Mean OOS SR"
-          value={wf.mean_oos_sharpe.toFixed(3)}
-          good={wf.mean_oos_sharpe > 0.3}
-          warn={wf.mean_oos_sharpe > 0}
+          value={wf.mean_oos_sharpe?.toFixed(3) ?? 'N/A'}
+          good={(wf.mean_oos_sharpe ?? 0) > 0.3}
+          warn={(wf.mean_oos_sharpe ?? 0) > 0}
         />
         <StatChip
           label="±Std"
-          value={`±${wf.std_oos_sharpe.toFixed(3)}`}
-          good={wf.std_oos_sharpe < 0.3}
-          warn={wf.std_oos_sharpe < 0.6}
+          value={`±${wf.std_oos_sharpe?.toFixed(3) ?? 'N/A'}`}
+          good={(wf.std_oos_sharpe ?? Infinity) < 0.3}
+          warn={(wf.std_oos_sharpe ?? Infinity) < 0.6}
         />
         <StatChip
           label="Min OOS SR"
-          value={wf.min_oos_sharpe.toFixed(3)}
-          good={wf.min_oos_sharpe > 0}
-          warn={wf.min_oos_sharpe > -0.2}
+          value={wf.min_oos_sharpe?.toFixed(3) ?? 'N/A'}
+          good={(wf.min_oos_sharpe ?? 0) > 0}
+          warn={(wf.min_oos_sharpe ?? 0) > -0.2}
         />
         <StatChip
           label="% Positive"
-          value={`${pctP.toFixed(0)}%`}
+          value={percent(wf.pct_positive)}
           good={pctP >= 60}
           warn={pctP >= 40}
         />
         <StatChip
           label="Overfit"
-          value={`${(wf.mean_overfitting * 100).toFixed(0)}%`}
-          good={wf.mean_overfitting < 0.3}
-          warn={wf.mean_overfitting < 0.5}
+          value={percent(wf.mean_overfitting)}
+          good={(wf.mean_overfitting ?? Infinity) < 0.3}
+          warn={(wf.mean_overfitting ?? Infinity) < 0.5}
         />
       </div>
 

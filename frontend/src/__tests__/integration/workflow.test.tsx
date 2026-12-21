@@ -6,7 +6,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ReactElement } from 'react'
-import { act } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
+import WalkForwardChart from '../../components/analysis/WalkForwardChart'
 import { useWorkspaceStore } from '../../store/workspaceStore'
 
 // Mock all external dependencies
@@ -24,7 +25,7 @@ vi.mock('lucide-react', () => {
   const icons = ['MessageSquare', 'Code2', 'BookOpen', 'Database', 'Play', 'Zap',
     'ChevronDown', 'ChevronRight', 'X', 'Plus', 'Send', 'Settings', 'RefreshCw',
     'CheckCircle', 'AlertCircle', 'Clock', 'TrendingUp', 'BarChart2', 'Layers',
-    'ExternalLink', 'Download', 'Filter', 'Info']
+    'ExternalLink', 'Download', 'Filter', 'Info', 'CheckCircle2', 'AlertTriangle', 'Activity']
   const mocked: Record<string, () => ReactElement> = {}
   icons.forEach(name => { mocked[name] = () => <span data-testid={`icon-${name}`} /> })
   return mocked
@@ -133,6 +134,26 @@ describe('Store state flows', () => {
     const records = [{ id: 1, dsl: 'rank(close)', sharpe: 1.5 }]
     act(() => useWorkspaceStore.getState().setAlphaHistory(records as any))
     expect(useWorkspaceStore.getState().alphaHistory).toHaveLength(1)
+  })
+
+  it('renders short folds as missing and preserves the effective sample count', () => {
+    useWorkspaceStore.getState().setWalkForwardResult({
+      dsl: 'rank(close)', n_folds: 1, valid_folds: 0, mean_oos_sharpe: null,
+      std_oos_sharpe: null, min_oos_sharpe: null, pct_positive: null, mean_overfitting: null,
+      fold_reports: [{
+        fold_idx: 0, is_start: '2024-01-02', is_end: '2024-06-28', is_days: 120,
+        oos_start: '2024-08-01', oos_end: '2024-09-18', oos_days: 34, scored_days: 34,
+        is_sharpe: 1, oos_sharpe: null, oos_ic_ir: null, oos_maxdd: null,
+        oos_turnover: null, overfitting: null,
+      }],
+    })
+    const view = render(<WalkForwardChart />)
+    expect(view.container.textContent).toContain('Insufficient sample')
+    expect(view.container.textContent).toContain('34/34d')
+    expect(view.container.textContent).toContain('N/A')
+    expect(view.container.textContent).not.toContain('NaN')
+    view.unmount()
+    useWorkspaceStore.getState().setWalkForwardResult(null)
   })
 
   it('walkForwardResult stores and clears', () => {

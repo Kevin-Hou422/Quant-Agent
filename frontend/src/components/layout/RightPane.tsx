@@ -46,7 +46,8 @@ export default function RightPane() {
           Walk-Fwd
           {hasWalkFwd && (
             <span className={`ml-1 text-[9px] font-semibold rounded px-1 py-0.5 ${
-              walkForwardResult!.mean_oos_sharpe > 0.3
+              (walkForwardResult!.valid_folds ?? walkForwardResult!.n_folds) === walkForwardResult!.n_folds &&
+              (walkForwardResult!.mean_oos_sharpe ?? 0) > 0.3
                 ? 'bg-emerald-900/60 text-emerald-400'
                 : 'bg-amber-900/60 text-amber-400'
             }`}>

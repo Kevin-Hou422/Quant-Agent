@@ -247,7 +247,7 @@ def _warmup_history(is_data: Dict[str, pd.DataFrame],
     """
     OOS 特征的计算历史（D9）：IS 中早于 OOS 第一天的行 + OOS 全部行。只往前拼，不往后 ——
     OOS 段之后的数据本来就不在这里。两段字段不全一致时，只拼两边都有的表格字段，其余取 OOS 的。
-    IS 与 OOS 之间的隔离带（embargo）不在两段里：按行计算的时序窗口会跨过这段空档（行数口径）。
+    Walk-Forward 传入截至 OOS 前一日的连续特征历史，隔离期仅用于预热。
     """
     oos_start = next(v for v in oos_data.values() if isinstance(v, pd.DataFrame)).index[0]
     out: Dict[str, pd.DataFrame] = {}
@@ -304,6 +304,7 @@ class RealisticBacktester:
         dataset:     Dict[str, pd.DataFrame],
         *,
         oos_dataset: Optional[Dict[str, pd.DataFrame]] = None,
+        feature_history: Optional[Dict[str, pd.DataFrame]] = None,
     ) -> RealisticBacktestResult:
         """
         执行完整回测流程（IS 必须，OOS 可选）。
@@ -347,7 +348,8 @@ class RealisticBacktester:
             # D9 预热（2026-10-22 用户决定）："特征只用当时已知历史；只对 Validate 日期评分；拟合与标准化
             # 不使用未来信息。" —— OOS 的特征在 IS + OOS 拼成的历史上算（每一行只用到它自己及之前的数据，
             # 252 日因子在 Validate 第一天就有值），然后只取 OOS 的日期去评分；回测从 OOS 第一天的空仓开始。
-            history = _warmup_history(dataset, oos_dataset)
+            # 隔离期价量只供特征预热，训练和评分分别限定为各自的日期。
+            history = _warmup_history(feature_history if feature_history is not None else dataset, oos_dataset)
             oos_index = next(v for v in oos_dataset.values() if isinstance(v, pd.DataFrame)).index
             raw_h = self._executor.run(node, history)
             proc_h = self._processor.process(raw_h)
@@ -357,7 +359,7 @@ class RealisticBacktester:
             )
             oos_warmup = {
                 "history_days": int(len(raw_h.index)),
-                "scored_days": int(len(oos_result.net_returns)),
+                "scored_days": int(np.isfinite(oos_result.net_returns).sum()) if np.isfinite(oos_proc).any().any() else 0,
                 "first_scored": str(oos_proc.index[0].date()) if len(oos_proc.index) else None,
             }
             oos_report = RiskReport.from_result(
@@ -587,12 +589,13 @@ class WalkForwardFoldReport:
     oos_end:      str
     is_days:      int
     oos_days:     int
-    is_sharpe:    float
-    oos_sharpe:   float
-    oos_maxdd:    float
-    oos_turnover: float
-    oos_ic_ir:    float
-    overfitting:  float   # max(0, IS_sharpe - OOS_sharpe) / |IS_sharpe|
+    is_sharpe:    Optional[float]
+    oos_sharpe:   Optional[float]
+    oos_maxdd:    Optional[float]
+    oos_turnover: Optional[float]
+    oos_ic_ir:    Optional[float]
+    overfitting:  Optional[float]
+    scored_days: int = 0
 
     def to_dict(self) -> dict:
         return {k: round(v, 4) if isinstance(v, float) else v
@@ -614,49 +617,41 @@ class WalkForwardResult:
     n_folds:          int
     fold_reports:     List[WalkForwardFoldReport]
     dsl:              str
-    mean_oos_sharpe:  float
-    std_oos_sharpe:   float
-    min_oos_sharpe:   float
-    pct_positive:     float
-    mean_overfitting: float
+    mean_oos_sharpe:  Optional[float]
+    std_oos_sharpe:   Optional[float]
+    min_oos_sharpe:   Optional[float]
+    pct_positive:     Optional[float]
+    mean_overfitting: Optional[float]
     config:           Optional[Dict] = field(default=None)
 
+    @property
+    def valid_folds(self) -> int:
+        return sum(f.oos_sharpe is not None for f in self.fold_reports)
+
     def summary(self) -> str:
+        def fmt(v, style="+.4f"):
+            return format(v, style) if v is not None else "N/A"
+
         lines = [
-            "=" * 60,
-            f"  Walk-Forward 回测汇总 ({self.n_folds} 折)",
-            "=" * 60,
-            f"  DSL: {self.dsl[:70]}",
-            "-" * 60,
-            f"  OOS Sharpe  均值: {self.mean_oos_sharpe:+.4f}",
-            f"  OOS Sharpe  标准差: {self.std_oos_sharpe:.4f}",
-            f"  OOS Sharpe  最差: {self.min_oos_sharpe:+.4f}",
-            f"  正收益折数比率: {self.pct_positive*100:.1f}%",
-            f"  平均过拟合分: {self.mean_overfitting:.4f}",
-            "-" * 60,
-            "  各折明细:",
+            f"Walk-Forward 回测汇总（有效 {self.valid_folds}/{self.n_folds} 折）",
+            f"DSL: {self.dsl[:70]}",
+            f"OOS Sharpe 均值: {fmt(self.mean_oos_sharpe)}  标准差: {fmt(self.std_oos_sharpe)}",
+            f"OOS Sharpe 最差: {fmt(self.min_oos_sharpe)}  正收益折数比率: {fmt(self.pct_positive, '.1%')}",
+            f"平均过拟合分: {fmt(self.mean_overfitting)}",
         ]
         for r in self.fold_reports:
             lines.append(
-                f"  Fold {r.fold_idx+1}  IS={r.is_start[:10]}→{r.is_end[:10]}"
-                f"({r.is_days}d)  OOS={r.oos_start[:10]}→{r.oos_end[:10]}"
-                f"({r.oos_days}d)  OOS_Sharpe={r.oos_sharpe:+.4f}"
-                f"  overfit={r.overfitting:.2f}"
+                f"Fold {r.fold_idx+1}  IS={r.is_start}→{r.is_end}  OOS={r.oos_start}→{r.oos_end}"
+                f"  有效 {r.scored_days}/{r.oos_days}d  OOS_Sharpe={fmt(r.oos_sharpe)}"
+                f"  overfit={fmt(r.overfitting, '.2f')}"
             )
-        lines.append("=" * 60)
         return "\n".join(lines)
 
     def to_dict(self) -> dict:
         return {
-            "n_folds":          self.n_folds,
-            "dsl":              self.dsl,
-            "mean_oos_sharpe":  round(self.mean_oos_sharpe,  4),
-            "std_oos_sharpe":   round(self.std_oos_sharpe,   4),
-            "min_oos_sharpe":   round(self.min_oos_sharpe,   4),
-            "pct_positive":     round(self.pct_positive,     4),
-            "mean_overfitting": round(self.mean_overfitting, 4),
-            "fold_reports":     [r.to_dict() for r in self.fold_reports],
-            "config":           self.config,
+            **{k: round(v, 4) if isinstance(v, float) else v for k, v in vars(self).items()},
+            "valid_folds": self.valid_folds,
+            "fold_reports": [r.to_dict() for r in self.fold_reports],
         }
 
 
@@ -713,81 +708,52 @@ class WalkForwardBacktester:
         -------
         WalkForwardResult（含折明细 + 汇总统计）
         """
-        from ..data_engine.data_partitioner import WalkForwardPartitioner
+        from .scoring import first_signal, scoring_folds
 
-        wf = WalkForwardPartitioner(
-            n_splits       = self.n_splits,
-            min_train_days = self.min_train_days,
-            embargo_days   = self.embargo_days,
-        )
+        _validate_dataset(dataset, label="Walk-Forward")
+        bt = RealisticBacktester(config=self.config, cost_params=self.cost_params)
+        node = bt._parser.parse(dsl)
+        bt._validator.validate(node)
+        processed = bt._processor.process(bt._executor.run(node, dataset))
+        warmup = first_signal(processed)
+        folds = scoring_folds(dataset, warmup, self.n_splits, self.embargo_days, self.min_train_days)
 
-        folds    = wf.get_folds(dataset)
-        splits   = wf.split(dataset)
+        def finite(v):
+            return float(v) if v is not None and np.isfinite(v) else None
 
-        if not splits:
-            raise ValueError(
-                f"数据集日期范围不足，无法生成 Walk-Forward 分折。"
-                f" 请提供至少 {self.min_train_days + self.n_splits * 30} 个交易日的数据。"
-            )
+        reports = []
+        for fold in folds:
+            train = {k: v.loc[:fold.is_end] for k, v in dataset.items()}
+            test = {k: v.loc[fold.oos_start:fold.oos_end] for k, v in dataset.items()}
+            history = {k: v.loc[v.index < fold.oos_start] for k, v in dataset.items()}
+            result = bt.run(dsl, train, oos_dataset=test, feature_history=history)
+            oos = result.oos_report
+            days = (result.oos_warmup or {}).get("scored_days", 0)
+            is_s = finite(result.is_report.sharpe_ratio)
+            complete = (oos and days >= bt.min_obs and result.oos_result is not None
+                        and days == len(result.oos_result.net_returns))
+            oos_s = finite(oos.sharpe_ratio) if complete else None
+            overfit = None
+            if is_s is not None and oos_s is not None and abs(is_s) > 1e-9:
+                overfit = float(np.clip((is_s - oos_s) / abs(is_s), 0.0, 1.0))
+            reports.append(WalkForwardFoldReport(
+                fold_idx=fold.fold_idx, is_start=str(fold.is_start.date()), is_end=str(fold.is_end.date()),
+                oos_start=str(fold.oos_start.date()), oos_end=str(fold.oos_end.date()),
+                is_days=fold.is_days, oos_days=fold.oos_days, scored_days=days,
+                is_sharpe=is_s, oos_sharpe=oos_s,
+                oos_maxdd=finite(oos.max_drawdown) if oos else None,
+                oos_turnover=finite(oos.ann_turnover) if oos else None,
+                oos_ic_ir=finite(oos.ic_ir) if oos else None,
+                overfitting=overfit,
+            ))
 
-        def _f(v) -> float:
-            try:
-                fv = float(v)
-                return fv if not np.isnan(fv) else 0.0
-            except Exception:
-                return 0.0
-
-        bt       = RealisticBacktester(config=self.config, cost_params=self.cost_params)
-        fold_rpts: List[WalkForwardFoldReport] = []
-
-        for fold_meta, (is_data, oos_data) in zip(folds, splits):
-            try:
-                result  = bt.run(dsl, is_data, oos_dataset=oos_data)
-                is_r    = result.is_report
-                oos_r   = result.oos_report
-
-                is_s  = _f(is_r.sharpe_ratio)
-                oos_s = _f(oos_r.sharpe_ratio) if oos_r else 0.0
-                overfit = (
-                    float(np.clip((is_s - oos_s) / abs(is_s), 0.0, 1.0))
-                    if abs(is_s) > 1e-9 else 0.0
-                )
-
-                fold_rpts.append(WalkForwardFoldReport(
-                    fold_idx     = fold_meta.fold_idx,
-                    is_start     = str(fold_meta.is_start.date()),
-                    is_end       = str(fold_meta.is_end.date()),
-                    oos_start    = str(fold_meta.oos_start.date()),
-                    oos_end      = str(fold_meta.oos_end.date()),
-                    is_days      = fold_meta.is_days,
-                    oos_days     = fold_meta.oos_days,
-                    is_sharpe    = is_s,
-                    oos_sharpe   = oos_s,
-                    oos_maxdd    = _f(oos_r.max_drawdown if oos_r else 0.0),
-                    oos_turnover = _f(is_r.ann_turnover),
-                    oos_ic_ir    = _f(oos_r.ic_ir if oos_r else 0.0),
-                    overfitting  = overfit,
-                ))
-                logger.info(
-                    "WF Fold %d/%d | IS Sharpe=%.3f | OOS Sharpe=%.3f | overfit=%.2f",
-                    fold_meta.fold_idx + 1, len(folds), is_s, oos_s, overfit,
-                )
-            except Exception as exc:
-                logger.warning("WF Fold %d 失败: %s", fold_meta.fold_idx + 1, exc)
-
-        if not fold_rpts:
-            raise RuntimeError(f"所有 Walk-Forward 折均失败，DSL='{dsl}'")
-
-        oos_sharpes = [r.oos_sharpe   for r in fold_rpts]
-        overfits    = [r.overfitting  for r in fold_rpts]
-
+        scores = [r.oos_sharpe for r in reports if r.oos_sharpe is not None]
+        overfits = [r.overfitting for r in reports if r.overfitting is not None]
         return WalkForwardResult(
-            n_folds          = len(fold_rpts),
-            fold_reports     = fold_rpts,
-            dsl              = dsl,
-            mean_oos_sharpe  = float(np.mean(oos_sharpes)),
-            std_oos_sharpe   = float(np.std(oos_sharpes)),
-            min_oos_sharpe   = float(np.min(oos_sharpes)),
-            pct_positive     = float(np.mean([s > 0 for s in oos_sharpes])),
-            mean_overfitting = float(np.mean(overfits)),
+            n_folds=len(reports), fold_reports=reports, dsl=dsl,
+            mean_oos_sharpe=float(np.mean(scores)) if scores else None,
+            std_oos_sharpe=float(np.std(scores)) if scores else None,
+            min_oos_sharpe=min(scores, default=None),
+            pct_positive=float(np.mean([s > 0 for s in scores])) if scores else None,
+            mean_overfitting=float(np.mean(overfits)) if overfits else None,
         )

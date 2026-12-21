@@ -26,7 +26,7 @@
 | # | 要求 | 状态 | 证据 |
 |---|---|---|---|
 | D14 | 选 (a)：T 收盘信息完成并过健康门后冻结信号与目标，T+1 按明确交易规则执行，换时钟版本；信号、回测、内部模拟、IC、归档、基准、调度同步改；计划开盘执行 ≠ 必按开盘价成交；预测 IC 与实际持仓收益分开记；旧历史保留旧版本、先隔离重算 | 🟡 | **做完**：时钟版本 c2（`CLOCK_VERSION`，进规格哈希 → c1 的规格 / 证据不被继承）。**信号**：`SIGNAL_DELAY=0`，所有 `delay=1` 处改取时钟。**回测 + 内部模拟**：两套引擎都按 T+1 DAY 限价单撮合（参考价 T 收盘、限价带 `exec_limit_band_bps`；开盘在限价内 → 开盘价，否则当日触及 → 限价，否则不成交并按 `limit_not_reached` 挂账；ADV / 波动截至 T）；隔夜收益算旧仓、盘中算新仓；没有开 / 高 / 低就拒绝运行。独立份额 + 现金账本对照 1e-9（`test_engines_match_share_cash_ledger.py`，五条），回测与模拟账本在真实跳空 K 线下逐位一致（`test_paper_broker_replay_parity.py`）。**IC**：每日循环、研究侧回测 IC / IC 衰减 / 分档、评估器、合成器拟合（`clock.paired_returns`）、工作流组合 IC 都用开盘到开盘标签。**归档**：见 C3。**调度**：交易循环 21:30 UTC 与重试 22:45 UTC 在冬夏令时都落在 T 收盘与开盘(T+1) 之间（新用例，5 个日期）。**分开记**：预测 IC 与账本 / 券商收益是两条序列（新用例：限价没成交 → 账本 0，标签照常）。**旧历史**：因子 IC 按时钟隔离，监控与滚动统计只读当前时钟，c1 行保留、面板分两条线显示（`icClock.test.ts`）。顺带修了一个被新用例抓到的缺陷：**完全没成交**的订单不留成交记录（c2 下这是常态）。**后续进展**：基准规则见 D16，当前实现为 b2；c1 历史的重算走 D2（活库预览，版本化 dry-run）；`gp_engine._evaluate_individual` 仍是收盘到收盘（生产代码不调用，只有测试用）；真 OpenD 下的限价成交与模拟规则的对照要在 D10 人工验收里看 |
-| D9 | 预热：只用当时已知历史算特征，只评分 Validate 日期；拟合 / 标准化不读未来评分信息；覆盖 252 日因子、嵌套窗口、跨界标签、初始持仓、历史不足 | ✅ | `RealisticBacktester.run`：OOS 特征在"IS 中早于 OOS 的行 + OOS"拼成的历史上算，只取 OOS 日期评分，账本从 OOS 第一天空仓开始；`oos_warmup` 报 history_days / scored_days / first_scored。逐项：252 日因子与嵌套窗口在 Validate 有值（先失败）；Validate 末尾 30 天的价格改了，之前每天结果不变、IS 结果不受 OOS 影响（**这条在旧代码上也通过，是守卫不是先失败**）；初始空仓；历史不足如实少评分（先失败）；跨界标签：信号 T 的标签用到开盘(T+2)，c2 引擎第一天只决策不成交，OOS 段内不读段外价格；**拟合**：滚动前推合成的第 k 段只用 start 收盘时已实现的标签 —— 用例把 start 之后的标签整片换掉，第 2 段逐位不变（信号截断与收益截断两道守卫，同时去掉才会红，已验证）。需要拟合却没给配对收益 → 报错，不拿收盘到收盘凑。**口径说明**：IS 与 OOS 之间的隔离带不在两段数据里，按行计算的时序窗口会跨过这段空档（行数口径，已写进 `_warmup_history` 说明） |
+| D9 | 预热：只用当时已知历史算特征，只评分 Validate 日期；拟合 / 标准化不读未来评分信息；覆盖 252 日因子、嵌套窗口、跨界标签、初始持仓、历史不足 | ✅ | `RealisticBacktester.run`：OOS 特征在"IS 中早于 OOS 的行 + OOS"拼成的历史上算，只取 OOS 日期评分，账本从 OOS 第一天空仓开始；`oos_warmup` 报 history_days / scored_days / first_scored。逐项：252 日因子与嵌套窗口在 Validate 有值（先失败）；Validate 末尾 30 天的价格改了，之前每天结果不变、IS 结果不受 OOS 影响（**这条在旧代码上也通过，是守卫不是先失败**）；初始空仓；历史不足如实少评分（先失败）；跨界标签：信号 T 的标签用到开盘(T+2)，c2 引擎第一天只决策不成交，OOS 段内不读段外价格；**拟合**：滚动前推合成的第 k 段只用 start 收盘时已实现的标签 —— 用例把 start 之后的标签整片换掉，第 2 段逐位不变（信号截断与收益截断两道守卫，同时去掉才会红，已验证）。需要拟合却没给配对收益 → 报错，不拿收盘到收盘凑。**滚动前推复核**：特征历史连续至评分日，隔离期仅用于预热。有效观测低于 60 日的样本外夏普保留为空，汇总按有效折统计，因子门要求足额有效折 |
 
 ## 证据 / 研究纪律
 
@@ -146,7 +146,10 @@ eproposal_rehearsal.json`。`tests/integration/test_reproposal_rehearsal.py`（6
 | D2 IC 修订 | 🟡 | 部署副本 1,030 条旧值的指标口径均待溯源；本批数值纠错 0 条，修订记录 0 条。补列与回滚在演练库验证。逐行结果见 `deployment-research/ic/writeback_plan.json`。 |
 | D12 研究边界 | ✅ | 部署主库按 `next-session` 登记 `us_broad_large`，Test 起点 2026-12-14，登记人 `Kevin-Hou422`。前后副本核对：边界表补齐 `actor`、`reason` 两列并新增 1 行，其余表一致，放行单边界项通过。见登记目录 `registered.json`、`readiness.json`。 |
 | D12 研究上下文 | ✅ | 取数止于冻结日前及首日缺价时，按登记日期保护 Test，按实际行情区间记录曝光。部署副本同一日历修复前后见 `calendar-before.json`、`calendar-after.json`。 |
-| D13 动量预演 | 🟡 | `tools/research/momentum_preview.py` 完成 95 只股票合成预演及 moomoo 日线评估。因子门 2/5 折夏普为正，组合实验评级 B，低成交量单列观察。副本 #1031 状态为 `candidate`，正式入口可提案数为 0。待复核预热与有效样本、因子准入和部署审批。见 `moomoo-real/run1/momentum_preview.json`、`gate_checks.json` 及 `UNATTENDED_START.md` §5。 |
+| D13 动量预演 | 🟡 | 同一份 moomoo 行情复评，因子 5 折有效、3 折夏普为正。冻结组合 718 日、流程样本外 575 日，实验评级 B。副本 #1031 保留 `candidate`，低成交量单列观察。部署准入与审批见 `UNATTENDED_START.md` §5。 |
+| D5 研究边界变异复核 | ✅ | 2026-12-21 核对 `97b0759`、`482685e`，补录 `pinned_start` 构造与序列化 2 点，扣减研究上下文旧判断 1 点。复核用例 `test_pre_boundary_only_input_retains_the_registered_cutoff`，隔离记录见 `moomoo-real/ci-repro`。 |
+| D5 研究门复核 | ✅ | 七个模块新增及改写 81 个变异点，隔离副本逐点检出。补充隔离期余数、零免交易带与过拟合临界值用例。计划及结果见 `moomoo-real/score-mut/plans.json`、`results.json`。 |
+| D9、D16 评分与基准 | ✅ | 首个有效信号后计分，单因子按训练段估计交易成本与免交易带，逐折空仓起算。与 b2 等权基准逐日核对。复评见 `moomoo-real/run3/momentum_preview.json` 与 `verified.json`。 |
 | D10、D15 与正式许可 | 🧪 | 专用账户、巡检、通知及现场验收按启动手册执行。备份项复核通过，预检见本轮 `readiness-after-backup.json`。 |
 
 ## 交付要求（每批）

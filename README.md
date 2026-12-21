@@ -849,9 +849,12 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   even when the panel ends before Test. The isolated momentum preview uses the preceding exchange session
   as the final request date and applies the configured embargo. The 2026-12-20 moomoo run covered 95 stocks
   and 990 sessions, with 970 selection days and zero Test exposures. Momentum remains a candidate after
-  two positive folds out of five (DSR 0.0343, Sharpe t-statistic 0.3587). The long-only portfolio earned
-  experimental grade B (Sharpe 1.2574, DSR 0.5822, t-statistic 2.4669). Both strategy gates fell below
-  their thresholds. Factor validation and approval into PAPER precede a deployment proposal bound to the
+  three positive folds out of five valid folds (DSR 0.0343, Sharpe t-statistic 0.3587). Scoring starts
+  after 252 warm-up sessions. The frozen long-only portfolio earned experimental grade B (718 sessions,
+  Sharpe 1.4628). The single-factor walk-forward procedure estimates execution costs and the rebalance
+  band on each training window. Across 575 out-of-sample sessions it returned 26.96% versus 40.82% for
+  the equal-weight universe (Sharpe 1.1958, DSR 0.3358, t-statistic 1.8063). Both strategy gates fell
+  below their thresholds. Factor validation and approval into PAPER precede a deployment proposal bound to the
   dedicated SIMULATE account and deployment factor ID. Low volume stays in shadow observation
   (`backend/docs/UNATTENDED_START.md`). Not built: the full corporate-action ledger (unknown corporate
   actions are already quarantined, see above).
