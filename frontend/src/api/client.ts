@@ -82,6 +82,11 @@ export const apiFetchForwardPerformance = (sid: number) =>
 export const apiFetchStrategy = (sid: number) =>
   http.get<StrategyConfigItem>(`/strategies/${sid}`)
 
+export const apiExperimentDecision = (
+  sid: number, action: 'admit' | 'approve' | 'integration' | 'activate' | 'verify',
+  proof: { spec_hash: string; actor: string; reason: string },
+) => http.post<StrategyConfigItem>(`/strategies/${sid}/${action}`, proof)
+
 export const apiApproveStrategy = (sid: number, activate = false, reason = '') =>
   http.post<StrategyConfigItem>(`/strategies/${sid}/approve`, { activate, reason })
 

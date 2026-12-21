@@ -157,6 +157,7 @@ def _evaluate() -> dict:
     if spec["factors"] != {key: MOMENTUM} or spec_hash(spec) != verdict["spec_hash"]:
         raise PreviewRefused("预演规格的成分或摘要核对失败")
     return {
+        "proposal_metrics": {"risk_report": cfg.risk_report, "turnover_ann": cfg.turnover_ann},
         "scope": "isolated_preview", "candidate_id_in_copy": key, "shadow_only": SHADOW,
         "input": identify(selected, price_source=settings.price_source).to_dict(),
         "context": ctx.describe(), "factor_gate": factor.to_dict(), "strategy": verdict,

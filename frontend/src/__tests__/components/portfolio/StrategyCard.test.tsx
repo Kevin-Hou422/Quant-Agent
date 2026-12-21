@@ -9,9 +9,12 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 
-vi.mock('../../../api/client', () => ({}))
+const client = vi.hoisted(() => ({
+  apiFetchStrategiesPending: vi.fn(), apiFetchStrategies: vi.fn(), apiExperimentDecision: vi.fn(),
+}))
+vi.mock('../../../api/client', () => client)
 
-import { StrategyCard } from '../../../components/portfolio/PortfolioView'
+import PortfolioView, { StrategyCard } from '../../../components/portfolio/PortfolioView'
 import type { StrategyConfigItem } from '../../../types'
 
 function cfg(over: Partial<StrategyConfigItem>): StrategyConfigItem {
@@ -64,5 +67,53 @@ describe('StrategyCard', () => {
       onDecision={on} busy={false} />)
     fireEvent.click(screen.getByText(/申请验证/))
     expect(on).toHaveBeenCalledWith(7, 'verify')
+  })
+})
+
+describe('实验提案', () => {
+  const verdict = {
+    ...SPLIT, paper_grade: 'B', spec_hash: 'a'.repeat(64),
+    experiment_scope: { factor_id: '23', factor_gate: { passed: false, valid_folds: 5, n_folds: 5,
+      dsl: 'momentum', reasons: ['DSR 低于门槛'] } },
+  }
+  it('核对完整哈希再提交具名准入，待审批列表只显示一次', async () => {
+    const draft = cfg({ status: 'pending_admit', verdict })
+    client.apiFetchStrategiesPending.mockResolvedValue({ data: [draft] })
+    client.apiFetchStrategies.mockResolvedValue({ data: [draft] })
+    const prompt = vi.spyOn(window, 'prompt')
+    try {
+      render(<PortfolioView />)
+      const submit = await screen.findByText('准入实验因子并提案')
+      prompt.mockReturnValueOnce('tester').mockReturnValueOnce('review').mockReturnValueOnce('wrong')
+      fireEvent.click(submit)
+      expect(client.apiExperimentDecision).not.toHaveBeenCalled()
+      prompt.mockReturnValueOnce('tester').mockReturnValueOnce('review').mockReturnValueOnce(verdict.spec_hash)
+      fireEvent.click(submit)
+      expect(client.apiExperimentDecision).toHaveBeenCalledWith(7, 'admit', {
+        actor: 'tester', reason: 'review', spec_hash: verdict.spec_hash,
+      })
+      await screen.findByText('准入实验因子并提案')
+    } finally {
+      prompt.mockRestore()
+    }
+  })
+
+  it.each([
+    ['pending_admit', '准入实验因子并提案', 'admit'],
+    ['proposed', '批准', 'approve'],
+    ['approved', '进入工程联调', 'integration'],
+    ['integration', '开始纸交易', 'activate'],
+    ['paper_running', '申请验证', 'verify'],
+  ])('%s 仅允许相邻步骤', (status, label, action) => {
+    const on = vi.fn()
+    render(<StrategyCard cfg={cfg({ status, verdict })} onDecision={on} busy={false} />)
+    expect(screen.getByText(/因子严格门未通过/)).toHaveTextContent('DSR 低于门槛')
+    expect(screen.getByText(verdict.spec_hash)).toBeInTheDocument()
+    expect(screen.queryByText(/批准并开始/)).toBeNull()
+    const buttons = screen.getAllByRole('button').filter(b => b.textContent?.trim() && b.textContent.trim() !== '拒绝')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0]).toHaveTextContent(label)
+    fireEvent.click(buttons[0])
+    expect(on).toHaveBeenCalledWith(7, action)
   })
 })

@@ -177,7 +177,7 @@ export interface FidelityReport {
 export interface StrategyConfigItem {
   id:            number
   name:          string
-  status:        string        // proposed | approved | integration | paper_running | verified_active | retired | rejected（active = 旧字样）
+  status:        string        // pending_admit | proposed | approved | integration | paper_running | verified_active | retired | rejected（active = 旧字样）
   status_label?: string        // 后端给的中文状态（含是否已验证）
   verified?:     boolean       // 只有 verified_active 为 true
   permissions?:  { trades_simulate: boolean; forward_evidence: boolean; formal_days: boolean; verified: boolean }

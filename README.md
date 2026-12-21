@@ -73,7 +73,7 @@ engine with a daily scheduler, and a React/TypeScript workspace UI.
 - **Risk attribution** — a Barra-lite factor risk model (`Σ = BΣ_fBᵀ + D`) decomposing portfolio
   variance into factor vs. specific risk, per-factor contributions, and net style exposures.
 - **Lifecycle & approval** — a 7-state factor machine plus a separate **strategy-config** entity with
-  its own proposed→approved→active state machine and an append-only decision ledger.
+  an append-only approval ledger and separate integration, paper-running and verified states.
 - **Paper trading** — `PaperBroker` reconciles day-by-day fills with the backtester to ~2.2e-16;
   `PositionStore` is idempotent and crash-recoverable; an APScheduler daily ingest + trading loop
   skips non-trading days via a DST-aware US market calendar.
@@ -98,7 +98,7 @@ engine with a daily scheduler, and a React/TypeScript workspace UI.
 │                             FastAPI (:8000)                                │
 │  /api/chat[/stream] /api/workflow/* /api/gp/evolve /api/backtest/*         │
 │  /api/alphas/* (validate|approve|reject|pending|decisions)                  │
-│  /api/strategies/* (propose|pending|approve|reject)                         │
+│  /api/strategies/* (propose|pending|admit|approve|reject)                   │
 │  /api/portfolio/diagnostics /api/trading/status /api/datasets /api/regime   │
 └─┬────────┬─────────┬──────────┬───────────┬──────────┬──────────┬──────────┘
   ▼        ▼         ▼          ▼           ▼          ▼          ▼
@@ -355,12 +355,16 @@ book, and the strict gate is applied to that book rather than to the individual 
 - **Strategy gate** (`StrategyGate`) — per-segment OOS positivity, **Deflated Sharpe using the global
   cross-session trial count**, Sharpe **t ≥ 3.0**, and **PBO via CPCV**. Fail-closed.
 - **Graded promotion** (`promotion_gate.py`) — entry to PAPER is graded **A/B/C** (A = passed the
-  strict gate, B = failed but Sharpe > 0, C = unfit). Experiment mode (default on) admits B/C to
-  collect forward evidence **but labels the grade honestly**. Promotion to ACTIVE requires ≥60
+  strict gate, B = all required gates evaluated with positive Sharpe and a strict gate failure,
+  C = remaining cases). The general grading policy allows B/C in experiment mode. The first
+  candidate-level admission path requires grade B and a complete five-fold report. Promotion
+  to verified_active requires ≥60
   *forward* trading days with realised IC mean > 0 and t > 2.
-- **Strategy configs as first-class entities** — `StrategyStore` persists a config
-  (proposed→approved→active→retired/rejected) with an append-only decision ledger. What gets approved
-  is a *portfolio configuration*, not a factor.
+- **Strategy configs as first-class entities** — `StrategyStore` records proposed → approved →
+  integration → paper_running → verified_active with an append-only ledger. Standard strategies
+  can enter paper_running directly after approval. The first experimental strategy adds a
+  pending_admit step, requires integration and keeps its component in the candidate pool.
+  Both review stages support rejection. Superseded running configurations enter retired.
 - **Baseline fallback** — when no in-house factor qualifies, `strategies/baselines.py` supplies eight
   documented classic anomalies (12-1 momentum, short-term reversal, low-vol, 52-week high, time-series
   trend, liquidity, idiosyncratic skew, 12M) so the book still trades and the run is labelled
@@ -599,7 +603,9 @@ Base URL `http://localhost:8000/api` (interactive docs at `/docs`).
 `POST /alphas/{id}/validate` · `/alphas/{id}/approve` · `/alphas/{id}/reject` · `/alphas/{id}/retrain`
 
 **Strategy configs** — `POST /strategies/propose` · `GET /strategies` · `/strategies/pending` ·
-`/strategies/{id}` · `POST /strategies/{id}/approve[?activate]` · `/strategies/{id}/reject`
+`/strategies/{id}` · `POST /strategies/{id}/admit` · `/approve` · `/reject` · `/integration` · `/activate` · `/verify`.
+Each experimental decision to advance requires `actor`, `reason` and the full `spec_hash` in the JSON body.
+The regular approval endpoint also accepts `activate` in the request body.
 
 **Paper, data & diagnostics** — `GET /paper/{id}/pnl` · `/portfolio/diagnostics` ·
 `/trading/status` · `/scheduler/status` · `/datasets` · `/datasets/{name}/health` · `/datasets/{name}/fundamentals` · `/regime` ·
@@ -627,7 +633,7 @@ React 19 + TypeScript + Vite + Zustand + ECharts, styled as an OS-style workspac
   fundamental fields lists them with the rule for when those numbers became knowable).
 - **PortfolioView** — strategy console: composition and per-factor quota bars, gate verdict
   (Sharpe / DSR / t / PBO), risk report (name-clipped / sector-scaled / gross-scaled / vol-scaled),
-  turnover and no-trade band, A/B/C grade badge, and propose/approve/reject actions.
+  turnover and no-trade band, A/B/C grade, experimental admission, approval, rejection, integration, paper start and verification.
 - **TradingRealityPanel** — data source and OpenD connectivity, estimated spreads and one-way cost,
   tradability/shortability, **T3 provider mode (sim vs live shown prominently)**, and gate grading
   with the thresholds actually in force.
@@ -837,8 +843,8 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   diagnostics are counted as trials without touching the frozen Test. Multi-class share counts stay
   NaN (D7). Press-release-level SUE is not added (D8); whether those numbers require a paid source has
   **not been verified**.
-- **Open** (per-item status in `backend/docs/DECISION_IMPLEMENTATION_TRACKER.md`): a moomoo evaluation and an executable
-  momentum proposal for operator approval in the deployment database (D13); on-site checks before unattended running — a
+- **Open** (per-item status in `backend/docs/DECISION_IMPLEMENTATION_TRACKER.md`): operator confirmation of the
+  deployment changes and momentum proposal (D13), followed by on-site checks before unattended running — a
   desktop test notification confirmed visible by a person (D15) and the intraday breaker watchdog run
   against a live OpenD (D10). The 2026-12-20 production snapshot passed restore checks for 17 main database tables,
   five scheduler jobs and one PIT file. The configured main database contains 1,030 factor records and
@@ -854,8 +860,11 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   Sharpe 1.4628). The single-factor walk-forward procedure estimates execution costs and the rebalance
   band on each training window. Across 575 out-of-sample sessions it returned 26.96% versus 40.82% for
   the equal-weight universe (Sharpe 1.1958, DSR 0.3358, t-statistic 1.8063). Both strategy gates fell
-  below their thresholds. Factor validation and approval into PAPER precede a deployment proposal bound to the
-  dedicated SIMULATE account and deployment factor ID. Low volume stays in shadow observation
+  below their thresholds. On 2026-12-21 a restored copy completed the experimental approval sequence
+  and a 970-session ledger replay. The local `tools.research.propose_experiment` command registers a
+  reviewed report as pending_admit. Admission applies to one configuration, its dedicated SIMULATE
+  account and the frozen candidate ID. Strict results remain attached to the proposal. Experimental
+  signal archiving begins at paper_running. Low volume stays in shadow observation
   (`backend/docs/UNATTENDED_START.md`). Not built: the full corporate-action ledger (unknown corporate
   actions are already quarantined, see above).
 - **Phase 13/14 — red-team agent, fully autonomous mode, validation-period operations.**

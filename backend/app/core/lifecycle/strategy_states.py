@@ -38,7 +38,7 @@ _PERMISSIONS: Dict[str, Dict[str, bool]] = {
 _NONE = {"trades_simulate": False, "forward_evidence": False, "formal_days": False, "verified": False}
 
 LABELS = {
-    "proposed": "已提案", "approved": "已批准（未运行）", "integration": "工程联调（不计证据）",
+    "pending_admit": "待实验准入", "proposed": "已提案", "approved": "已批准（未运行）", "integration": "工程联调（不计证据）",
     "paper_running": "纸交易·收集证据（未验证）", "verified_active": "已验证", "retired": "已退役",
     "rejected": "已拒绝", LEGACY_ACTIVE: "旧版 active（未验证、无规格，须重新提案）",
 }

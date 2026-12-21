@@ -3,12 +3,32 @@
  "_selection_rule": "一个模块可能有多轮测量。取**同一点数下击杀数最高**的那轮 —— 本项目的工作流只往测试里加断言、不删，故固定点数下击杀率单调不减。不用文件 mtime：多模块批次会在单模块复测之后仍在写盘，mtime 会指错。",
  "_note_state_file_missing": "标了 state_file_missing 的模块：A 档确实测量过（台账有逐条存活分析），但当时的 progress 状态文件后来被清理，数字取自台账而非状态文件。重跑一次即可回到自动生成的口径。",
  "totals": {
-  "modules_with_mutants": 115,
-  "total_points": 3671,
+  "modules_with_mutants": 117,
+  "total_points": 3777,
   "total_survived": 172,
-  "total_killed": 3499
+  "total_killed": 3605
  },
  "modules": {
+  "app/core/execution/golive.py": {
+   "points": 2,
+   "survived": 0,
+   "killed": 2,
+   "kill_rate": 100.0,
+   "tests": [
+    "tests/integration/test_experiment_admission.py"
+   ],
+   "source": "2026-12-21 实验提案与审批隔离复核，新增 2 点逐点检出。"
+  },
+  "app/db/experiment.py": {
+   "points": 84,
+   "survived": 0,
+   "killed": 84,
+   "kill_rate": 100.0,
+   "tests": [
+    "tests/integration/test_experiment_admission.py"
+   ],
+   "source": "2026-12-21 实验提案与审批隔离复核，新增 84 点逐点检出。"
+  },
   "app/core/backtest_engine/scoring.py": {
    "points": 15,
    "survived": 0,
@@ -190,17 +210,18 @@
    ]
   },
   "app/api/router.py": {
-   "points": 76,
-   "killed": 75,
+   "points": 80,
+   "killed": 79,
    "survived": 1,
-   "kill_rate": 98.7,
+   "kill_rate": 98.8,
    "tests": [
     "tests/integration/test_api_uncovered_routes.py",
     "tests/integration/test_forward_outcome_corrections.py",
     "tests/unit/api/test_api_router_guards.py",
-    "tests/unit/api/test_api_router_reports_and_gp_timeout.py"
+    "tests/unit/api/test_api_router_reports_and_gp_timeout.py",
+    "tests/integration/test_experiment_admission.py"
    ],
-   "source": "progress_c_final.json 2026-12-07 本批 1 个变更点在隔离副本逐点检出。",
+   "source": "progress_c_final.json 2026-12-07 本批 1 个变更点在隔离副本逐点检出。 2026-12-21 实验提案与审批隔离复核，新增 4 点逐点检出。",
    "all_runs": [
     16.0,
     48.0,
@@ -1273,10 +1294,10 @@
    ]
   },
   "app/db/strategy_store.py": {
-   "points": 24,
-   "killed": 22,
+   "points": 32,
+   "killed": 30,
    "survived": 2,
-   "kill_rate": 91.7,
+   "kill_rate": 93.8,
    "tests": [
     "tests/integration/test_running_slot.py",
     "tests/integration/test_running_slot_edges.py",
@@ -1286,9 +1307,10 @@
     "tests/integration/test_strategy_state_permissions.py",
     "tests/unit/db/test_strategy_config_endpoints.py",
     "tests/unit/db/test_strategy_store_and_config_build.py",
-    "tests/unit/db/test_strategy_store_schema.py"
+    "tests/unit/db/test_strategy_store_schema.py",
+    "tests/integration/test_experiment_admission.py"
    ],
-   "source": "复审 21cd90b 之后的关键路径复核：首轮按导入选路（不含 tests/meta）+ 存活点补测轮（逐点施加同一变异、只跑新补的用例），按变异点取并集；点数按现行源码（补测时删掉的冗余写法不再产生点）",
+   "source": "复审 21cd90b 之后的关键路径复核：首轮按导入选路（不含 tests/meta）+ 存活点补测轮（逐点施加同一变异、只跑新补的用例），按变异点取并集；点数按现行源码（补测时删掉的冗余写法不再产生点） 2026-12-21 实验提案与审批隔离复核，新增 8 点逐点检出。",
    "all_runs": [
     38.5,
     92.3,
@@ -1406,14 +1428,15 @@
    ]
   },
   "app/tasks/daily_trading_loop.py": {
-   "points": 64,
-   "killed": 54,
+   "points": 72,
+   "killed": 62,
    "survived": 10,
-   "kill_rate": 84.4,
+   "kill_rate": 86.1,
    "tests": [
-    "tests/unit/execution/test_fidelity.py"
+    "tests/unit/execution/test_fidelity.py",
+    "tests/integration/test_experiment_admission.py"
    ],
-   "source": "MUTATION_LEDGER.md（A 档收口表） 2026-12-07 本批 3 个变更点在隔离副本逐点检出。本次替换的 2 个原计划点按已测扣减。",
+   "source": "MUTATION_LEDGER.md（A 档收口表） 2026-12-07 本批 3 个变更点在隔离副本逐点检出。本次替换的 2 个原计划点按已测扣减。 2026-12-21 实验提案与审批隔离复核，新增 8 点逐点检出。",
    "state_file_missing": true
   },
   "app/tasks/reasoning_log.py": {
@@ -1970,9 +1993,9 @@
  },
  "measurement_scope": {
   "_doc": "**已测量的 1980 个点是在旧变异器集合下枚举的。** 外部审计 2026-09-15 用四个微型探针证明那套算子有系统性缺口（`x >= .70` / `x / w` / `a+b` 各 0 个变异点，`a + b + c` 只变第一个加号）。算子补齐后同一份源码枚举出 2843 个点 —— 多出来的这些**从未测量**。写在这里是为了它不会被新数字盖过去。",
-  "measured_points": 3671,
+  "measured_points": 3777,
   "measured_under": "MUTATORS v1（13 个算子，每行每算子只取第一处匹配）",
-  "current_plan_points": 6066,
+  "current_plan_points": 6172,
   "current_plan_under": "MUTATORS v2（22 个算子，枚举每行的全部匹配位置）",
   "unmeasured_points": 2395,
   "newly_in_scope_modules": [
@@ -1980,7 +2003,6 @@
    "app/core/risk_engine/factor_model.py",
    "app/core/execution/broker_gateway.py",
    "app/core/execution/order_builder.py",
-   "app/core/execution/golive.py",
    "app/tasks/forward.py",
    "app/core/data_engine/fundamentals/edgar.py",
    "app/core/data_engine/fundamentals/panels.py",
@@ -2000,6 +2022,10 @@
    "app/core/alpha_engine/ic_metrics.py"
   ],
   "per_module_delta": {
+   "app/core/execution/golive.py": {
+    "measured": 2,
+    "now_planned": 97
+   },
    "app/core/portfolio_manager/strategy_contract.py": {
     "measured": 13,
     "now_planned": 16
@@ -2061,8 +2087,8 @@
     "now_planned": 15
    },
    "app/api/router.py": {
-    "measured": 76,
-    "now_planned": 122
+    "measured": 80,
+    "now_planned": 126
    },
    "app/core/alpha_engine/dsl_executor.py": {
     "measured": 25,
@@ -2298,8 +2324,8 @@
     "now_planned": 19
    },
    "app/db/strategy_store.py": {
-    "measured": 13,
-    "now_planned": 17
+    "measured": 32,
+    "now_planned": 32
    },
    "app/main.py": {
     "measured": 21,
@@ -2314,8 +2340,8 @@
     "now_planned": 70
    },
    "app/tasks/daily_trading_loop.py": {
-    "measured": 64,
-    "now_planned": 118
+    "measured": 72,
+    "now_planned": 126
    }
   },
   "still_blind": [
@@ -2579,6 +2605,12 @@
    }
   ],
   "critical_path_review": [
+   {
+    "group": "2026-12-21 实验因子准入与策略提案",
+    "baseline": "033d935",
+    "method": "隔离副本按 MUTATORS v2 逐点替换函数体，保留 FastAPI 注册的路由对象。原始用例前后通过，实验资格 84 点、审批事务 8 点、每日组合 8 点、接口 4 点、上线预检 2 点全部检出。",
+    "scope": "当前计划 6172 点，已测 3777 点，差额 2395 点。上线预检模块本次复核 2 点，其余 95 点列入逐模块差额。"
+   },
    {
     "group": "2026-12-20 研究门评分窗口与单因子前推",
     "baseline": "482685e",

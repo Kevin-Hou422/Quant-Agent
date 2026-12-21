@@ -1506,6 +1506,7 @@ def alpha_decisions(alpha_id: int, store: AlphaStore = Depends(get_store)) -> Li
 class StrategyDecisionRequest(BaseModel):
     reason: str = ""
     actor:  str = "human"
+    spec_hash: str = ""
     activate: bool = False          # approve 时是否同时置 active（开始交易该配置）
 
 
@@ -1542,9 +1543,10 @@ def strategy_propose(store: AlphaStore = Depends(get_store),
 
 @router.get("/strategies/pending", tags=["Strategy"])
 def strategy_pending(sstore=Depends(get_strategy_store)) -> List[dict]:
-    """待审批（proposed）的策略配置队列。"""
+    """待实验准入及待批准的策略配置队列。"""
     from app.db.strategy_store import StrategyStore
-    return [StrategyStore.to_dict(r) for r in sstore.query(status="proposed", limit=200)]
+    return [StrategyStore.to_dict(r) for state in ("pending_admit", "proposed")
+            for r in sstore.query(status=state, limit=200)]
 
 
 @router.get("/strategies", tags=["Strategy"])
@@ -1587,6 +1589,21 @@ def strategy_forward_performance(sid: int, sstore=Depends(get_strategy_store)) -
             for r in store.formal_performance(sid)]
 
 
+@router.post("/strategies/{sid}/admit", tags=["Strategy"])
+def strategy_admit(sid: int, req: StrategyDecisionRequest, sstore=Depends(get_strategy_store)) -> dict:
+    """实验候选单份准入，生成待人审策略。"""
+    from app.db.strategy_store import StrategyStore, IllegalStrategyTransition
+    if req.activate:
+        raise HTTPException(status_code=409, detail="实验准入与启动分步办理")
+    try:
+        sstore.apply_transitions([(sid, "proposed", "admit", req.reason, req.actor, req.spec_hash)])
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except IllegalStrategyTransition as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return StrategyStore.to_dict(sstore.get(sid))
+
+
 @router.post("/strategies/{sid}/approve", tags=["Strategy"])
 def strategy_approve(sid: int, req: StrategyDecisionRequest = StrategyDecisionRequest(),
                      sstore=Depends(get_strategy_store),
@@ -1610,7 +1627,7 @@ def strategy_approve(sid: int, req: StrategyDecisionRequest = StrategyDecisionRe
     if problems:
         raise HTTPException(status_code=409, detail="表达式校验不通过，不能批准：" + "; ".join(problems))
     # 外部审查 2026-10-18 F14：批准 / 退役旧的 / 开始运行 / 谱系，**一个事务**
-    approve = [(sid, "approved", "approve", req.reason, req.actor)]
+    approve = [(sid, "approved", "approve", req.reason, req.actor, req.spec_hash)]
     try:
         if req.activate:
             _start(sstore, sid, req, "paper_running", before=approve)
@@ -1629,7 +1646,14 @@ def _start(sstore, sid: int, req, target: str, before=None) -> list:
     """
     note = ("工程联调：在模拟账户交易，前向证据与正式天数都不计" if target == "integration"
             else "开始纸交易、收集前向证据 —— **未验证**")
-    return sstore.start_running(sid, target, f"{req.reason} | {note}".strip(" |"), req.actor, before=before)
+    from app.db.experiment import experimental
+    from app.db.strategy_store import IllegalStrategyTransition
+    scoped = experimental(sstore.get(sid))
+    if scoped and (before or not req.reason.strip()):
+        raise IllegalStrategyTransition("实验策略请单独审批并填写操作理由")
+    proof = {"expected_hash": req.spec_hash} if scoped else {}
+    return sstore.start_running(sid, target, f"{req.reason} | {note}".strip(" |"), req.actor,
+                                before=before, **proof)
 
 
 def _active_gate(rec, sid: int):
@@ -1689,6 +1713,9 @@ def strategy_verify(sid: int, req: StrategyDecisionRequest = StrategyDecisionReq
         raise HTTPException(status_code=404, detail=f"Strategy id={sid} 不存在")
     if str(rec.status) != "paper_running":
         raise HTTPException(status_code=409, detail=f"仅 paper_running 可申请验证，当前={rec.status}")
+    from app.db.experiment import experimental
+    if experimental(rec) and not req.reason.strip():
+        raise HTTPException(status_code=409, detail="请填写验证申请理由")
     ok, detail = _active_gate(rec, sid)
     if not ok:
         raise HTTPException(status_code=409,
@@ -1696,7 +1723,7 @@ def strategy_verify(sid: int, req: StrategyDecisionRequest = StrategyDecisionReq
     try:
         sstore.apply_transitions([(sid, "verified_active", "verify",
                                    (req.reason + f" | 验证门过：n={detail.get('n_days')} "
-                                    f"t={detail.get('ic_tstat')}").strip(" |"), req.actor)])
+                                    f"t={detail.get('ic_tstat')}").strip(" |"), req.actor, req.spec_hash)])
     except IllegalStrategyTransition as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     return StrategyStore.to_dict(sstore.get(sid))
@@ -1711,8 +1738,7 @@ def strategy_reject(sid: int, req: StrategyDecisionRequest = StrategyDecisionReq
     if rec is None:
         raise HTTPException(status_code=404, detail=f"Strategy id={sid} 不存在")
     try:
-        sstore.update_status(sid, "rejected")
-        sstore.record_decision(sid, "reject", str(rec.status), "rejected", req.reason, req.actor)
+        sstore.apply_transitions([(sid, "rejected", "reject", req.reason, req.actor)])
     except IllegalStrategyTransition as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     return StrategyStore.to_dict(sstore.get(sid))

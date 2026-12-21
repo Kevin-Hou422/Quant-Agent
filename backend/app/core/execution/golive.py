@@ -180,6 +180,10 @@ def _active_strategy_problem(settings) -> tuple:
         except ValueError:
             logger.warning("[golive] 因子 %s 状态 %r 无法解析 → 按不可交易处理", f, rec.status)
             st = None
+        from app.db.experiment import experimental
+        # latest_running 已核对该策略的实验准入谱系和唯一候选。
+        if experimental(active) and st == AlphaStatus.CANDIDATE:
+            continue
         if st not in (AlphaStatus.PAPER, AlphaStatus.ACTIVE, AlphaStatus.DECAYING):
             bad.append(f)
     if not factors or bad:

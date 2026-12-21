@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import {
   apiFetchStrategiesPending, apiFetchStrategies, apiProposeStrategy,
-  apiApproveStrategy, apiRejectStrategy, apiActivateStrategy, apiStartIntegration, apiVerifyStrategy,
+  apiExperimentDecision, apiApproveStrategy, apiRejectStrategy, apiActivateStrategy, apiStartIntegration, apiVerifyStrategy,
 } from '../../api/client'
 import type { StrategyConfigItem } from '../../types'
 import TradingRealityPanel from './TradingRealityPanel'
@@ -21,6 +21,7 @@ import ForwardPerformance from './ForwardPerformance'
 
 // 2026-10-22 C6：运行状态分三种，权限由后端给（verified / permissions），前端不从字样猜"是否已验证"
 const STATUS_STYLE: Record<string, string> = {
+  pending_admit:   'bg-orange-900/50 text-orange-300',
   proposed:        'bg-amber-900/50 text-amber-400',
   approved:        'bg-sky-900/50 text-sky-400',
   integration:     'bg-indigo-900/50 text-indigo-300',
@@ -56,7 +57,13 @@ function errorMessage(e: unknown): string {
   return typeof detail === 'string' ? detail : e instanceof Error ? e.message : String(e)
 }
 
-type Decision = 'approve' | 'approve_activate' | 'activate' | 'integration' | 'verify' | 'reject'
+type ExperimentScope = {
+  factor_id: string
+  report_sha256: string
+  factor_gate: { passed: boolean; dsl: string; reasons: string[]; valid_folds: number; n_folds: number }
+}
+
+type Decision = 'admit' | 'approve' | 'approve_activate' | 'activate' | 'integration' | 'verify' | 'reject'
 
 type GateResult = { evaluated?: boolean; passed?: boolean; error?: string; detail?: string }
 
@@ -73,6 +80,8 @@ export function StrategyCard({ cfg, onDecision, busy }: {
   const gates = (v['gates'] ?? {}) as Record<string, GateResult>
   const weights = cfg.combo_weights || {}
   const totalW = Object.values(weights).reduce((a, b) => a + Math.abs(b), 0) || 1
+  const scope = v.experiment_scope as ExperimentScope | undefined
+  const isAdmission = cfg.status === 'pending_admit'
   const isProposed = cfg.status === 'proposed'
   const isApproved = cfg.status === 'approved'
   const isIntegration = cfg.status === 'integration'
@@ -126,6 +135,20 @@ export function StrategyCard({ cfg, onDecision, busy }: {
         <span className="ml-auto text-[10px] text-slate-500">{cfg.factors.length} 因子 · ${cfg.aum.toLocaleString()}</span>
       </div>
 
+      {scope && (
+        <div className="px-3 py-2 text-[11px] space-y-1 bg-orange-950/20 text-amber-200">
+          <p>实验准入 · 仅限本策略 SIMULATE · 候选 #{scope.factor_id} · {scope.factor_gate.dsl}</p>
+          <p>因子严格门{scope.factor_gate.passed ? '通过' : '未通过'} · 有效折 {scope.factor_gate.valid_folds}/{scope.factor_gate.n_folds} · {scope.factor_gate.reasons.join('；')}</p>
+          <p className="break-all font-mono">spec_hash <span className="select-all">{specHash}</span></p>
+          <details>
+            <summary className="cursor-pointer">核对执行规格、预登记条件与研究原始结果</summary>
+            <pre className="text-slate-300 whitespace-pre-wrap break-all">{JSON.stringify({
+              executable_spec: v.executable_spec, validation_design: v.validation_design,
+              experiment_scope: scope, gates, risk_report: r,
+            }, null, 2)}</pre>
+          </details>
+        </div>
+      )}
       {/* key stats row */}
       <div className="grid grid-cols-4 gap-3 px-3 py-2 border-b border-slate-800/60">
         <Stat label="Sharpe" value={num(v['sharpe'])} />
@@ -183,16 +206,16 @@ export function StrategyCard({ cfg, onDecision, busy }: {
       )}
 
       {/* actions for proposed */}
-      {isProposed && (
+      {(isAdmission || isProposed) && (
         <div className="flex items-center gap-2 px-3 py-2 border-t border-slate-800">
-          <button onClick={() => onDecision(cfg.id, 'approve')} disabled={busy}
+          <button onClick={() => onDecision(cfg.id, isAdmission ? 'admit' : 'approve')} disabled={busy || (isAdmission && !scope)}
             className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-sky-900/50 text-sky-400 hover:bg-sky-900/80 transition-colors disabled:opacity-40">
-            <Check size={12} /> 批准
+            <Check size={12} /> {isAdmission ? '准入实验因子并提案' : '批准'}
           </button>
-          <button onClick={() => onDecision(cfg.id, 'approve_activate')} disabled={busy}
+          {!scope && isProposed && <button onClick={() => onDecision(cfg.id, 'approve_activate')} disabled={busy}
             className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-emerald-800/60 text-emerald-300 hover:bg-emerald-700 transition-colors disabled:opacity-40">
             <Gauge size={12} /> 批准并开始纸交易（收集证据，未验证）
-          </button>
+          </button>}
           <button onClick={() => onDecision(cfg.id, 'reject')} disabled={busy}
             className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-rose-900/50 text-rose-400 hover:bg-rose-900/80 transition-colors disabled:opacity-40">
             <X size={12} /> 拒绝
@@ -207,10 +230,10 @@ export function StrategyCard({ cfg, onDecision, busy }: {
               <Gauge size={12} /> 进入工程联调（不计证据）
             </button>
           )}
-          <button onClick={() => onDecision(cfg.id, 'activate')} disabled={busy}
+          {(!scope || isIntegration) && <button onClick={() => onDecision(cfg.id, 'activate')} disabled={busy}
             className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-teal-800/60 text-teal-200 hover:bg-teal-700 transition-colors disabled:opacity-40">
             <Gauge size={12} /> 开始纸交易（收集证据，未验证）
-          </button>
+          </button>}
         </div>
       )}
       {isPaperRunning && (
@@ -262,7 +285,7 @@ export default function PortfolioView() {
     try {
       const [p, all] = await Promise.all([apiFetchStrategiesPending(), apiFetchStrategies()])
       setPending(p.data)
-      setOthers(all.data.filter(c => c.status !== 'proposed'))
+      setOthers(all.data.filter(c => !['pending_admit', 'proposed'].includes(c.status)))
       setError(null)
     } catch (e) {
       setPending([]); setOthers([]); setError(errorMessage(e))
@@ -288,7 +311,7 @@ export default function PortfolioView() {
   // 外部审查 2026-10-18 F14：逐项 busy 锁 —— 一张卡的请求在途时，它的按钮不能再点（连点两下 = 两次审批请求）
   const [busyId, setBusyId] = useState<number | null>(null)
   const decide = useCallback(async (id: number, action: Decision) => {
-    if (busyId !== null) return
+    if (busyId !== null || busy) return
     let reason = ''
     if (action === 'reject') {
       const r = window.prompt('拒绝原因（可选）：')
@@ -297,7 +320,22 @@ export default function PortfolioView() {
     }
     setBusyId(id); setError(null)
     try {
+      const cfg = [...pending, ...others].find(c => c.id === id)
+      if (!cfg) return
       if (action === 'reject') await apiRejectStrategy(id, reason)
+      else if (cfg.verdict.experiment_scope) {
+        if (action === 'approve_activate') return
+        const title = { admit: '准入实验因子并提案', approve: '批准策略', integration: '进入工程联调',
+          activate: '开始纸交易并收集证据', verify: '申请验证' }[action]
+        const actor = window.prompt(`策略 #${id} · ${title} · 操作人`)?.trim()
+        if (!actor || actor === 'human') return
+        const note = window.prompt(`${title} · 决策理由`)?.trim()
+        if (!note) return
+        const hash = window.prompt(`${title} · 请粘贴已复核的完整 spec_hash`)?.trim()
+        if (!hash) return
+        if (hash !== cfg.verdict.spec_hash) throw new Error('规格摘要有差异，请刷新后重新核对')
+        await apiExperimentDecision(id, action, { actor, reason: note, spec_hash: hash })
+      }
       else if (action === 'activate') await apiActivateStrategy(id, '')
       else if (action === 'integration') await apiStartIntegration(id, '')
       else if (action === 'verify') await apiVerifyStrategy(id, '')
@@ -308,7 +346,7 @@ export default function PortfolioView() {
     } finally {
       setBusyId(null)
     }
-  }, [refresh, busyId])
+  }, [refresh, busy, busyId, pending, others])
 
   const active = useMemo(() => others.filter(c => RUNNING_STATES.includes(c.status)), [others])
 
@@ -332,8 +370,8 @@ export default function PortfolioView() {
       <div className="flex items-center gap-3 mb-4">
         <Layers size={18} className="text-violet-400" />
         <h1 className="text-sm font-bold text-slate-100">组合策略配置</h1>
-        <span className="text-[11px] text-slate-500">审批对象 = 一份组合策略（成分+配额+门+风控），非单因子</span>
-        <button onClick={propose} disabled={busy}
+        <span className="text-[11px] text-slate-500">常规提案取自 PAPER 因子池，实验草案经本地复核后进入待审批队列</span>
+        <button onClick={propose} disabled={busy || busyId !== null}
           className="ml-auto flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-40 text-white transition-colors">
           <PlusCircle size={13} /> {busy ? '构建中…' : '提出新策略配置'}
         </button>
@@ -367,7 +405,7 @@ export default function PortfolioView() {
               </div>
             ) : (
               <ul className="space-y-2">
-                {pending.map(c => <StrategyCard key={c.id} cfg={c} onDecision={decide} busy={busyId === c.id} />)}
+                {pending.map(c => <StrategyCard key={c.id} cfg={c} onDecision={decide} busy={busy || busyId !== null} />)}
               </ul>
             )}
           </section>
@@ -377,7 +415,7 @@ export default function PortfolioView() {
             <section>
               <div className="text-xs font-semibold text-slate-300 mb-2">已批准 / 在交易 / 历史</div>
               <ul className="space-y-2">
-                {others.map(c => <StrategyCard key={c.id} cfg={c} onDecision={decide} busy={busyId === c.id} />)}
+                {others.map(c => <StrategyCard key={c.id} cfg={c} onDecision={decide} busy={busy || busyId !== null} />)}
               </ul>
             </section>
           )}

@@ -286,6 +286,17 @@ class DailyTradingLoop:
         # 与今天交不交易无关，所以放在一切提前返回之前。失败不影响交易。
         self._record_strategy_evidence(dataset, now, data_source, identity)
 
+        try:
+            import json as _json
+            from app.db.strategy_store import StrategyStore
+            active = StrategyStore().latest_running()
+        except Exception as exc:
+            logger.error("[portfolio] PM.7 读取 active 策略配置失败 → 本轮不调仓: %s", exc)
+            return {"n_factors": 0, "days_processed": 0,
+                    "reason": "active_config_unreadable", "used_baseline": False,
+                    "execution": self._maintain_live("active_config_unreadable")}
+
+        from app.db.experiment import experimental
         # 组合成分 = 活跃因子
         recs = []
         for rec in self.store.query(limit=500):
@@ -301,7 +312,11 @@ class DailyTradingLoop:
         cfg = signal_config()
         signals: Dict[str, pd.DataFrame] = {}
         used_baseline = False
-        if recs:
+        if active is not None and experimental(active):
+            # latest_running 核对准入与规格。仅组合账本按编号读取，独立因子池保持原样。
+            candidate = self.store.get_by_id(int(_json.loads(active.factors)[0]))
+            recs = [candidate] if candidate and candidate.status == "candidate" else []
+        if recs or active is not None:
             for rec in recs:
                 try:
                     raw = Executor(validate=False).run_expr(rec.dsl, dataset)
@@ -344,15 +359,6 @@ class DailyTradingLoop:
         spec_band: Optional[float] = None
         live_block_reason = ""
         if not used_baseline:
-            try:
-                import json as _json
-                from app.db.strategy_store import StrategyStore
-                active = StrategyStore().latest_running()
-            except Exception as exc:
-                logger.error("[portfolio] PM.7 读取 active 策略配置失败 → 本轮不调仓: %s", exc)
-                return {"n_factors": 0, "days_processed": 0,
-                        "reason": "active_config_unreadable", "used_baseline": used_baseline,
-                        "execution": self._maintain_live("active_config_unreadable")}
             from app.core.lifecycle.strategy_states import label, permissions
             if active is not None and not permissions(active.status)["trades_simulate"]:
                 # 2026-10-22 C6：旧的 `active` 字样不代表任何权限（未验证、多半没有规格）—— 不按它交易
@@ -899,7 +905,9 @@ class DailyTradingLoop:
             from app.db.strategy_store import StrategyStore
             prices = dataset["close"]
             label_all = _label_ending(_bars(dataset, prices.index, prices.columns)["open"])
-            configs = [r for r in StrategyStore().query(limit=200)
+            from app.db.experiment import experimental
+            store = StrategyStore()
+            configs = [r for r in store.query(limit=200)
                        if str(r.status) in ("proposed", "approved", "integration", "paper_running",
                                             "verified_active")]
         except Exception as exc:
@@ -908,6 +916,17 @@ class DailyTradingLoop:
             return out
         rt = self._runtime_settings(data_source)
         for rec in configs:
+            if experimental(rec):
+                # 实验开始收证据后才创建信号存档，联调信号与正式结算完全分开。
+                if rec.status not in ("paper_running", "verified_active"):
+                    continue
+                try:
+                    if store.latest_running().id != rec.id:
+                        continue
+                except Exception as exc:
+                    logger.error("[evidence] 实验准入核对失败: %s", exc)
+                    self._note_failure("strategy_evidence", exc)
+                    continue
             contract = StrategyContract.from_record(rec)            # N05-e：证据也按这份策略的合同生成
             if contract is None or not contract.complete():
                 continue

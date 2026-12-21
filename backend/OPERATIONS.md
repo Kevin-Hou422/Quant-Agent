@@ -184,7 +184,9 @@ FastAPI 鉴权、告警升级、合规与税务。这些**不在**当前范围�
      --actor <你> --reason "<理由>"` 预演，确认后加 `--confirm` 才写。
   2026-12-12 部署登记：`us_broad_large` 的 Test 起点为 2026-12-14，登记人 `Kevin-Hou422`。登记回执及前后副本见 `C:\QuantAgentEnv\preflight-20261212\momentum\registered.json`。本轮研究行情上限为 2026-12-11。研究上下文的 `test_start` 取持久化起点，切分结果的 `pinned_start` 保存同一日期，`test_start` / `test_end` 记录实际 Test 行情范围。Test 为空时 `test_key=empty`，选择段照常扣除隔离期。
 - **动量预演（D13）**：在 `backend` 下使用部署解释器运行 `python -m tools.research.momentum_preview --out <主库目录外的新目录>`。moomoo 日线取至 Test 起点前一交易日，候选和试验计数写入独立的 `research.db`。正式审批按部署库因子 ID、专用账户及最终交易参数复核哈希。首轮摄取检查 `us_broad_large` 的 PIT 来源、最新收盘日及 252 日动量所需的 253 个收盘观测。
-  2026-12-20 moomoo 预演结果为因子 `candidate`、组合实验评级 B。核对 `factor_gate.valid_folds`、各折 `scored_days` 和 `strategy.procedure_oos.segments`。训练截止日至样本外起点之间保留 20 个交易日，隔离期价量仅用于特征预热。每折核对成本、免交易带及初始空仓。按 `comparisons` 中的起止日期和各折初始收盘对齐 b2 等权基准。因子通过验证后由用户批准进入 PAPER，再按正式提案入口生成部署规格。研究门与副本摘要见 `docs/UNATTENDED_START.md` §5。
+  2026-12-20 moomoo 预演结果为因子 `candidate`、组合实验评级 B。核对 `factor_gate.valid_folds`、各折 `scored_days` 和 `strategy.procedure_oos.segments`。训练截止日至样本外起点之间保留 20 个交易日，隔离期价量仅用于特征预热。每折核对成本、免交易带及初始空仓。按 `comparisons` 中的起止日期和各折初始收盘对齐 b2 等权基准。常规因子按第 1 节进入 PAPER。首轮实验准入按单份冻结策略办理，研究门与副本摘要见 `docs/UNATTENDED_START.md` §5。
+- **实验准入（D13）**：专用 SIMULATE 账户、试验总数、研究边界、候选编号和完整规格复核后，在停写窗口按 §5 登记草案。组合策略配置页依次办理“准入实验因子并提案”“批准”“进入工程联调”“开始纸交易”。每步填写操作人、理由及完整 `spec_hash`。待准入与待批准阶段均可拒绝。实验候选保持 `candidate`，常规因子池与独立因子账本沿用原准入规则。
+- **前向取证**：组合按批准的候选编号、表达式和冻结权重取数。上线预检与每日循环共同核对实验档案、审批谱系和部署规格。实验信号从 `paper_running` 开始存档，正式天数另按启动登记与逐日资格判定。
 - **跨进程互斥**：PIT 追加、券商账户操作都有操作系统级文件锁；同一账户同一时刻只有一个进程在动。
   账户锁按**券商账户**（券商 / 证券公司 / 环境 / 账户 id）建在整台机器共用的目录 `ACCOUNT_LOCK_DIR`
   （缺省 `%PROGRAMDATA%\QuantAgent`；复审 2026-10-19 §5.3）—— 从不同目录跑两套部署也互斥。拿不到账户 id 就不交易；

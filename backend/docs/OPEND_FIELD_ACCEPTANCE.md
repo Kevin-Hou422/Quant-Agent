@@ -12,20 +12,20 @@
 | 阶段 | 策略状态 | 执行库 | 许可 | 计入正式前向天数 |
 |---|---|---|---|---|
 | A 现场验收（八场景） | 不涉及策略 | **验收专用执行库**（`--exec-db`） | 验收执行库里的**人工联调许可**（supervised，≤ 24 小时、单笔上限） | 否：订单与证据都在验收库里 |
-| B 工程联调（可选） | `approved → integration` | 正式执行库 | 正式执行库里的 supervised 许可，每天续签 | 否：integration 的权限就是不计证据、不计正式天数 |
-| C 正式但未验证的纸交易 | `approved / integration → paper_running`（你批准） | 正式执行库 | supervised 每天续签（人工值守）；或满足条件后签 unattended | 满足正式启动和逐日资格后计入 |
+| B 工程联调（首轮实验必经） | `approved → integration` | 正式执行库 | 正式执行库里的 supervised 许可，每天续签 | 否：integration 的权限就是不计证据、不计正式天数 |
+| C 正式但未验证的纸交易 | 实验策略 `integration → paper_running`，常规策略另支持从 `approved` 启动（你批准） | 正式执行库 | supervised 每天续签（人工值守）；或满足条件后签 unattended | 满足正式启动和逐日资格后计入 |
 | D 无人值守 | 仍是 `paper_running` | 正式执行库 | unattended（≤ 7 天，到期重新核验、续签） | 满足正式启动和逐日资格后计入 |
 | E 已验证 | `paper_running → verified_active`（只能经验证门） | 正式执行库 | 同上 | 满足正式启动和逐日资格后计入 |
 
 要点：
 
 - A 与 C 用的是**同一个专用 SIMULATE 账户**、**不同的执行库**。A 收尾时必须把验收留下的持仓清掉、在途单撤掉（第 6 节）。否则 C 第一次对账会把这些持仓当成基准，混进正式切片。
-- B 可以跳过：approved 直接 paper_running。B 的订单是真实的 SIMULATE 订单，但不计证据。
+- 首轮实验策略按 `pending_admit → proposed → approved` 完成准入和批准，依次进入 B、C。B 使用专用 SIMULATE 账户，正式前向天数为 0。常规策略可由 `approved` 直接进入 C。
 - integration 转 paper_running 时，持仓是同一策略、同一规格的，延续下去。
 
 ## 2. 开始前（你填写）
 
-预检与现场工具使用 `scripts\start_forward.ps1 -ShowPython` 返回的部署解释器。阶段 B、C 的策略记录按本次部署库的策略 ID 与 `spec_hash` 取证。2026-12-20 快照中策略配置为 0 份。只读行情核对记录 OpenD `server_ver=1010`、SDK `10.11.7108`，可用美股股票 SIMULATE 账户 1 个。动量评估使用副本候选编号及进程内账户参数。现场按部署版本和专用账户复核。专用账户编号和证券公司纳入规格的 `execution`，正式审批前按部署值核对。候选映射与审批见 `UNATTENDED_START.md` §5。
+预检与现场工具使用 `scripts\start_forward.ps1 -ShowPython` 返回的部署解释器。阶段 B、C 的策略记录按本次部署库的策略 ID 与 `spec_hash` 取证。2026-12-20 快照中策略配置为 0 份。只读行情核对记录 OpenD `server_ver=1010`、SDK `10.11.7108`，可用美股股票 SIMULATE 账户 1 个。2026-12-21 动量实验在部署副本完成审批与组合账本演练，使用副本候选编号及进程内账户参数。专用账户编号和证券公司纳入规格的 `execution`。现场按部署版本核对账户、策略编号与完整哈希。候选映射与审批见 `UNATTENDED_START.md` §5。
 
 - [ ] 固定代码提交 SHA：`________`。工作区干净，`git status` 无输出。
 - [ ] OpenD 版本：`________`（OpenD 窗口"关于"）。

@@ -39,6 +39,7 @@ _Base = declarative_base()
 logger = logging.getLogger(__name__)
 
 _ALLOWED = {
+    "pending_admit":   {"proposed", "rejected"},
     "proposed":        {"approved", "rejected"},
     "approved":        {"integration", "paper_running", "retired"},
     "integration":     {"paper_running", "retired"},
@@ -159,8 +160,9 @@ class StrategyStore:
                          "每日循环不会按其中任何一份交易", ids)
             return f"唯一运行槽被破坏：策略 {ids} 同时处于运行状态"
 
-    def save(self, cfg: StrategyConfig) -> int:
-        rec = StrategyConfigRecord(
+    @staticmethod
+    def _record(cfg: StrategyConfig):
+        return StrategyConfigRecord(
             name=cfg.name, status=cfg.status,
             factors=json.dumps(cfg.factors), combo_weights=json.dumps(cfg.combo_weights),
             aum=cfg.aum, method=cfg.method, passed=cfg.passed,
@@ -168,6 +170,11 @@ class StrategyStore:
             turnover_ann=cfg.turnover_ann, no_trade_band=cfg.no_trade_band,
             created_at=datetime.utcnow(),
         )
+
+    def save(self, cfg: StrategyConfig) -> int:
+        from .experiment import experimental, require
+        rec = self._record(cfg)
+        require(not experimental(rec) and cfg.status != "pending_admit", "实验策略请使用专用提案入口")
         with self._Session() as s:
             s.add(rec); s.commit(); return rec.id  # type: ignore[return-value]
 
@@ -180,7 +187,7 @@ class StrategyStore:
             stmt = select(StrategyConfigRecord)
             if status:
                 stmt = stmt.where(StrategyConfigRecord.status == status)
-            stmt = stmt.order_by(StrategyConfigRecord.created_at.desc()).limit(limit)
+            stmt = stmt.order_by(StrategyConfigRecord.created_at.desc(), StrategyConfigRecord.id.desc()).limit(limit)
             return list(s.scalars(stmt))
 
     def running(self) -> List[StrategyConfigRecord]:
@@ -200,6 +207,11 @@ class StrategyStore:
         if len(rows) > 1:
             raise RunningSlotConflict(f"唯一运行槽被破坏：策略 {[r.id for r in rows]} 同时处于运行状态 —— "
                                       "不按其中任何一份交易；人工退役多余的那份")
+        if rows:
+            from .experiment import experimental, check_record
+            if experimental(rows[0]):
+                with self._Session() as session:
+                    check_record(session, rows[0])
         return rows[0] if rows else None
 
     def latest_active(self) -> Optional[StrategyConfigRecord]:
@@ -214,6 +226,8 @@ class StrategyStore:
             old = str(rec.status)
             if new_status not in _ALLOWED.get(old, set()):
                 raise IllegalStrategyTransition(f"非法流转 {old} → {new_status}")
+            from .experiment import experimental, require
+            require(not experimental(rec) and old != "pending_admit", "实验策略须经审批谱系流转")
             rec.status = new_status
             s.commit(); return rec
 
@@ -226,6 +240,8 @@ class StrategyStore:
         """
         with self._Session() as s:
             try:
+                if self._engine.dialect.name == "sqlite":
+                    s.connection().exec_driver_sql("BEGIN IMMEDIATE")
                 self._apply(s, steps)
                 s.commit()
             except IntegrityError as exc:
@@ -236,7 +252,7 @@ class StrategyStore:
                 raise
 
     def start_running(self, sid: int, target: str, reason: str, actor: str,
-                      before: Optional[List[tuple]] = None) -> List[int]:
+                      before: Optional[List[tuple]] = None, expected_hash: str = "") -> List[int]:
         """
         原子地占用唯一运行槽：一个 `BEGIN IMMEDIATE` 事务里 ① 应用 `before`（例如 proposed→approved）
         ② 读出**此刻**的运行者并逐个退役（留谱系）③ 把 `sid` 迁到 `target` 并写谱系。返回被退役的 id。
@@ -253,7 +269,7 @@ class StrategyStore:
                     others = s.scalars(select(StrategyConfigRecord).where(
                         StrategyConfigRecord.status.in_(SLOT_STATUSES), StrategyConfigRecord.id != sid)).all()
                     retire = [(o.id, "retired", "retire", f"被策略 #{sid} 取代", actor) for o in others]
-                    self._apply(s, retire + [(sid, target, "start_" + target, reason, actor)])
+                    self._apply(s, retire + [(sid, target, "start_" + target, reason, actor, expected_hash)])
                     s.commit()
                 conn.commit()
         except IntegrityError as exc:
@@ -264,13 +280,18 @@ class StrategyStore:
 
     @staticmethod
     def _apply(s, steps: List[tuple]) -> None:
-        for sid, new_status, decision, reason, actor in steps:
+        from .experiment import authorize, experimental, require
+        for sid, new_status, decision, reason, actor, *proof in steps:
             rec = s.get(StrategyConfigRecord, sid)
             if rec is None:
                 raise KeyError(f"Strategy id={sid} 不存在")
             old = str(rec.status)
             if new_status not in _ALLOWED.get(old, set()):
                 raise IllegalStrategyTransition(f"非法流转 {old} → {new_status}（#{sid}）")
+            if experimental(rec):
+                reason = authorize(s, rec, new_status, decision, actor, reason, next(iter(proof), ""))
+            else:
+                require(old != "pending_admit", "实验资料缺失")
             rec.status = new_status
             s.add(StrategyDecision(strategy_id=sid, decision=decision, from_status=old,
                                    to_status=new_status, reason=reason, actor=actor))
@@ -288,7 +309,7 @@ class StrategyStore:
         with self._Session() as s:
             return list(s.scalars(
                 select(StrategyDecision).where(StrategyDecision.strategy_id == sid)
-                .order_by(StrategyDecision.decided_at)))
+                .order_by(StrategyDecision.decided_at, StrategyDecision.id)))
 
     @staticmethod
     def to_dict(rec: StrategyConfigRecord) -> dict:
