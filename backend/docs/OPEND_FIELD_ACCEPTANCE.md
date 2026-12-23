@@ -25,7 +25,7 @@
 
 ## 2. 开始前（你填写）
 
-预检与现场工具使用 `scripts\start_forward.ps1 -ShowPython` 返回的部署解释器。阶段 B、C 的策略记录按本次部署库的策略 ID 与 `spec_hash` 取证。2026-12-20 快照中策略配置为 0 份。只读行情核对记录 OpenD `server_ver=1010`、SDK `10.11.7108`，可用美股股票 SIMULATE 账户 1 个。2026-12-21 动量实验在部署副本完成审批与组合账本演练，使用副本候选编号及进程内账户参数。专用账户编号和证券公司纳入规格的 `execution`。现场按部署版本核对账户、策略编号与完整哈希。候选映射与审批见 `UNATTENDED_START.md` §5。
+预检与现场工具使用 `scripts\start_forward.ps1 -ShowPython` 返回的部署解释器。阶段 B、C 的策略记录按本次部署库的策略 ID 与 `spec_hash` 取证。2026-12-20 快照中策略配置为 0 份。只读行情核对记录 OpenD `server_ver=1010`、SDK `10.11.7108`，可用美股股票 SIMULATE 账户 1 个。2026-12-21 部署版本 `96b8b36` 已绑定 FUTUINC 美股 SIMULATE 账户，主库登记 #1031 动量候选及策略 #1，当前为 `pending_admit`。阶段 A 使用验收专用执行库，阶段 B 须先完成实验准入与策略批准。专用账户编号和证券公司纳入规格的 `execution`。现场按部署版本核对账户、策略编号与完整哈希。候选映射与审批见 `UNATTENDED_START.md` §5。
 
 - [ ] 固定代码提交 SHA：`________`。工作区干净，`git status` 无输出。
 - [ ] OpenD 版本：`________`（OpenD 窗口"关于"）。

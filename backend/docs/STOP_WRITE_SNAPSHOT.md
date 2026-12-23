@@ -128,6 +128,8 @@ python tools\ops\recovery_drill.py --from-snapshot <BACKUP_DIR>\snap-… --work 
 
 **研究边界登记后复验（2026-12-20）**：部署解释器生成 `snap-20261220T135605Z`，`cross_item_consistent=true`。隔离恢复覆盖主库 17 张表、调度库 5 个作业与 1 个 PIT 文件。恢复主库与当日独立冻结副本逐表核对通过，`us_broad_large` 的 Test 起点为 2026-12-14，登记人为 `Kevin-Hou422`。验收记录见 `C:\QuantAgentEnv\preflight-20261220\momentum\restore-verification.json`。
 
+**实验策略登记（2026-12-21）**：停写窗口内分别冻结主库、调度库及 PIT，使用冻结件执行产品备份。登记前 `snap-20261221T105727Z`、登记后 `snap-20261221T105814Z` 的 `cross_item_consistent` 均为 true。两次独立恢复均通过主库 17 张表、调度库及 1 个 PIT 文件的核对。调度库及 PIT 摘要前后一致。主库仅有计划内六表变更，旧因子记录原字段一致。登记后策略 #1 为 `pending_admit`，审批记录 0 条。专用快照及恢复证据位于 `C:\QuantAgentEnv\preflight-20261221\registration-96b8b36` 下的 `before` 和 `after`，启动前每日备份按部署目录另行验收。
+
 ## 4. 恢复之后、上线之前（只有真要换回活库时）
 
 1. 换回活库要你确认，本清单不提供命令。

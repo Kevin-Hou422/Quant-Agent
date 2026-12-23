@@ -65,7 +65,7 @@
 |---|---|---|---|
 | D2 | 先备份、验证恢复、版本化 dry-run；展示受影响记录、旧新值、算法 / 数据 / 时钟版本、排序影响；保留旧值与曝光史；写活库另行确认 | 🟡（备份 / 恢复 / dry-run ✅；写回 ⛔ 等你确认） | `tools/research/factor_metrics_dry_run.py`：**snapshot** 活库只读（`mode=ro&immutable=1`）`VACUUM INTO` → 恢复到 `C:\QuantAgentEnv\live-preview
 estored` → 逐表比行数；前后比对活库哈希 / 修改时间 / 目录。2026-10-24 对 `C:\QuantAgentDatalphas.db` 跑过：活库不变，15 张表行数全对。**inventory**：逐条认出写入路径。**dry-run**：只在副本上（再复制一份工作库，配置指向它），按当前代码在研究选择段上重算，不碰 Test，不写任何库。**查出**：`alpha_records.ic_ir` 这一列，发现引擎、对话工具、API 的 5 处写入存的都是**样本内 IC 均值**（`is_ic`），只有 `alpha_agent` 存真正的 IC-IR；前端把它标成"IC-IR"。活库 10 条里：#1、#2（自动发现）是 10-13 之前按错位 IC 算的样本内 IC 均值；#3–#10（基准种子）从未评估，全是 0。dry-run 结果（数据集按发现流程缺省 us_broad_large 假设；**OpenD 没开，价格用 yfinance**，正式价格源是 moomoo；选择段 2021-01-04 至 2024-09-25，边界临时）：#1 旧 −0.0203 → IC 均值 −0.0032 / IC-IR −0.0196；#2 旧 −0.0119 → −0.0005 / −0.0032；#3–#10 新算出 IC 均值 −0.011 至 +0.021，Sharpe 全为负；报告 `C:\QuantAgentEnv\live-previewactor_metrics_dry_run.json`（带代码 / 时钟 / 数据摘要 / 价格源 / 边界版本与曝光史计数）。先失败的反证：把只读连接换回普通 `mode=ro`，快照用例失败。`tests/integration/test_factor_metrics_dry_run.py`（6 条）。**等你定**：`ic_ir` 列以后存哪个口径（IC 均值还是 IC-IR）、写入路径要不要统一、要不要写回活库、要不要用 moomoo 价格重跑。**未做**：写回（另行确认） |
-| D13 | 重提案：先修正确性、D14 和资格状态；先隔离预演，再由用户批准活环境操作；不补 hash、不继承旧时钟证据、不先激活旧时钟再重做 | 🟡（部署副本完成 moomoo 复评、实验准入与审批演练，待部署确认） | `tools/research/reproposal_rehearsal.py`：只在活库快照副本的再一份拷贝上做（`C:\QuantAgentEnv\live-preview
+| D13 | 重提案：先修正确性、D14 和资格状态；先隔离预演，再由用户批准活环境操作；不补 hash、不继承旧时钟证据、不先激活旧时钟再重做 | 🟡（部署主库登记完成，#1 待实验准入及策略批准） | `tools/research/reproposal_rehearsal.py`：只在活库快照副本的再一份拷贝上做（`C:\QuantAgentEnv\live-preview
 ehearsal\`），活库与恢复副本不写。2026-10-25 跑过（数据集 = 运行时 PAPER_DATASET = us_broad_large，95 只；**OpenD 没开，价格用 yfinance**；切片 1 万；选择段 2023-01-03 至 2024-09-25，边界临时）：**按提案接口原样**（当前 8 个 paper 因子经边际准入）→ 只选了 9 号（低成交量 / 流动性），B 级、未通过；**按旧策略成分**（4 号，12 个月动量）→ B 级、未通过。两份未通过的原因相同：冻结规格门与流程滚动前推 OOS 都没过（DSR 0.12–0.15 ≤ 0.9、夏普 t 1.7–1.8 < 3、有 Sharpe ≤ 0 的时间段），研究边界未登记。模拟"批准并开始纸交易"（与 approve?activate 同一组迁移）：旧的 1 号 `active` → retired，**verdict 一字未改、没有被补规格**；新的进 paper_running（未验证），前向 / 回放证据 0 行（不继承），规格与运行时一致。批准接口不看评级，评级在每日循环里按 TR_EXPERIMENT_MODE 判（实验模式下 B / C 放行收集证据，非实验模式停在 paper_grade_not_allowed）。报告 `C:\QuantAgentEnv\live-preview
 eproposal_rehearsal.json`。`tests/integration/test_reproposal_rehearsal.py`（6 条）。**等你定**：提哪一份（接口原样 / 旧成分）、先登记研究边界（D12）还是先按临时切分提案、用 moomoo 价格重跑；之后由你在活环境操作 |
 
@@ -143,11 +143,12 @@ eproposal_rehearsal.json`。`tests/integration/test_reproposal_rehearsal.py`（6
 |---|---|---|
 | 固定版本与依赖 | 🟡 | 已提交基线的 CI 见 `ci.json`。部署解释器的 104 项锁定依赖及 `pip check` 均通过，详见 `deployment-research/environment.json`。本批提交后按部署 SHA 复核运行许可。 |
 | D2 产品备份联合恢复 | ✅ | 部署源 `%LOCALAPPDATA%\QuantAgent`，快照 `snap-20261210T100447Z`。主库 17 张表、调度库 5 个作业、PIT 1 个文件通过校验；`product-restore/joint_verification.json`。登记后快照 `snap-20261220T135605Z` 复验通过，见本轮 `restore-verification.json`。 |
-| D2 IC 修订 | 🟡 | 部署副本 1,030 条旧值的指标口径均待溯源；本批数值纠错 0 条，修订记录 0 条。补列与回滚在演练库验证。逐行结果见 `deployment-research/ic/writeback_plan.json`。 |
+| D2 IC 修订 | 🟡 | 部署副本 1,030 条旧值的指标口径均待溯源；本批数值纠错 0 条，修订记录 0 条。补列与回滚在演练库验证。2026-12-21 部署登记时补齐兼容列，原有 1,030 条记录逐行核对一致。逐行结果见 `deployment-research/ic/writeback_plan.json`。 |
 | D12 研究边界 | ✅ | 部署主库按 `next-session` 登记 `us_broad_large`，Test 起点 2026-12-14，登记人 `Kevin-Hou422`。前后副本核对：边界表补齐 `actor`、`reason` 两列并新增 1 行，其余表一致，放行单边界项通过。见登记目录 `registered.json`、`readiness.json`。 |
 | D12 研究上下文 | ✅ | 取数止于冻结日前及首日缺价时，按登记日期保护 Test，按实际行情区间记录曝光。部署副本同一日历修复前后见 `calendar-before.json`、`calendar-after.json`。 |
 | D5 实验准入复核 | ✅ | 五个模块新增 106 个变异点，逐点检出。覆盖资格核对、审批事务、接口、组合取数和上线预检。复核明细见 `moomoo-real/expmut3/results.json`。 |
-| D13 实验准入 | 🟡 | 2026-12-21 部署副本登记实验草案，候选、试验和策略同事务落库。前后端分步办理准入、批准、联调与收证据，严格门原值随策略存档。970 日组合回放与同窗重跑通过，旧库补列和审批差异见 `UNATTENDED_START.md` §5。待用户确认部署写入及策略审批。 |
+| D13 部署登记 | ✅ | 2026-12-21 [CI #85](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/50778952167) 三项通过。固定版本 `96b8b36` 绑定专用模拟账户，主库新增动量 #1031、试验 1 次与策略 #1。六表差异与预演一致，登记前后快照均通过联合恢复。 |
+| D13 实验准入 | 🟡 | 2026-12-21 部署副本登记实验草案，候选、试验和策略同事务落库。前后端分步办理准入、批准、联调与收证据，严格门原值随策略存档。970 日组合回放与同窗重跑通过，旧库补列和审批差异见 `UNATTENDED_START.md` §5。部署登记完成，待用户办理准入与批准。 |
 | D13 动量预演 | 🟡 | 同一份 moomoo 行情复评，因子 5 折有效、3 折夏普为正。冻结组合 718 日、流程样本外 575 日，实验评级 B。副本 #1031 保留 `candidate`，低成交量单列观察。部署准入与审批见 `UNATTENDED_START.md` §5。 |
 | D5 研究边界变异复核 | ✅ | 2026-12-21 核对 `97b0759`、`482685e`，补录 `pinned_start` 构造与序列化 2 点，扣减研究上下文旧判断 1 点。复核用例 `test_pre_boundary_only_input_retains_the_registered_cutoff`，隔离记录见 `moomoo-real/ci-repro`。 |
 | D5 研究门复核 | ✅ | 七个模块新增及改写 81 个变异点，隔离副本逐点检出。补充隔离期余数、零免交易带与过拟合临界值用例。计划及结果见 `moomoo-real/score-mut/plans.json`、`results.json`。 |

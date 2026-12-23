@@ -67,7 +67,7 @@ python tools\research\factor_metrics_dry_run.py writeback-plan --copy <快照>\r
 ## 5. 重提案（OpenD 开着，正式价格源 moomoo）
 
 1. 部署库的动量候选按表达式走因子研究及准入流程。已有 paper 因子或旧 active 策略的库可在副本用 `python tools\research\reproposal_rehearsal.py --copy <副本> --end 2026-12-11` 复演本轮窗口。
-2. 部署主库的策略配置为 0 份。历史核对库中的 12 个月动量（#4）与低成交量（#9）按 DSL 和来源映射；部署库中同编号两行为其他表达式且均已退役，按 1,030 条记录、299 个不同 DSL 比对，两条原表达式的文本和语法树匹配数均为 0。低成交量的三种负号改写也已核对。两条表达式均通过现行提案校验，见 `deployment-research/candidates.json`、`deployment-research/signoff.json`。以动量为初始候选、低成交量为影子候选，按登记后的研究流程生成部署库自身的记录，再核对并批准可执行规格。
+2. 2026-12-20 登记前快照中策略配置为 0 份。历史核对库中的 12 个月动量（#4）与低成交量（#9）按 DSL 和来源映射；部署库中同编号两行为其他表达式且均已退役，按 1,030 条记录、299 个不同 DSL 比对，两条原表达式的文本和语法树匹配数均为 0。低成交量的三种负号改写也已核对。两条表达式均通过现行提案校验，见 `deployment-research/candidates.json`、`deployment-research/signoff.json`。以动量为初始候选、低成交量为影子候选，按登记后的研究流程生成部署库自身的记录，再核对并批准可执行规格。
 3. 在副本核对模拟委托表 `paper_sim_orders` 随模拟持仓和净值一同写入与恢复。保真度报告按冻结决策日归集；历史账本缺委托出处时，该单列入缺少匹配的数量。
 4. 完成第 6 步现场验收、撤单清仓与基线确认后，由你安排进入 paper_running（未验证）及正式前向启动。
 5. 2026-12-12 通过部署解释器请求 `us_broad_large` 的 moomoo 日线，95 只股票，请求区间为 2023-01-01 至 2026-12-11。本机 OpenD 行情端口 `127.0.0.1:11111` 连接超时。2026-12-20 接通后在登记后的副本上评估 `rank(ts_delta(log(close),252))`，结果见下表。`rank((-ts_mean(volume,20)))` 单列影子观察。两份历史 B 级结果属原 yfinance 预演。取数回执见 `C:\QuantAgentEnv\preflight-20261212\momentum\moomoo-request.json`。
@@ -157,9 +157,25 @@ OpenD 行情服务 `server_ver=1010`，SDK `10.11.7108`。前复权日线覆盖 
 
 **副本差异**：`alpha_records` 追加 `clock_version`、`ic_mean`、`ic_metrics`，1,030 条旧记录原字段一致，新增 #1031 动量候选。`alpha_ic_history` 追加 `clock_version`，`paper_fills` 追加 `traded_weight`、`unfilled_weight`。`trial_ledger` 从 38 到 39，`trial_runs` 新增 1 条。`strategy_configs` 新增 #1，状态 `pending_admit`，审批记录 0 条。Test 曝光 0 次。其余表核对一致。
 
-**副本验收**：`C:\QuantAgentEnv\preflight-20261220\momentum\moomoo-real\run4` 下的 `momentum_preview.json` 文件摘要为 `40702dc9bfbe605c7e35abaa69667f12e5ef10b0cf0871652c11efa972352275`，执行规格哈希与上表一致。待准入副本 `proposal.db`，逐表差异 `delta.json`。单独保留完成实验准入的 `proposed.db`，策略 #1 为 `proposed`，批准记录 0 条，复核材料见 `review.json`。部署参数与副本执行规格的差异为 `execution.account_id`，待确认专用账户。独立演练副本 `acceptance.db`，流程回执 `acceptance.json`。组合按 #1031 处理 970 日，同窗重跑新增 0 日。越级、重复准入、哈希偏差、联合批准启动与证据不足均返回 409。部署库保留 1,030 条因子、0 份策略。
+**副本验收**：`C:\QuantAgentEnv\preflight-20261220\momentum\moomoo-real\run4` 下的 `momentum_preview.json` 文件摘要为 `40702dc9bfbe605c7e35abaa69667f12e5ef10b0cf0871652c11efa972352275`，执行规格哈希与上表一致。待准入副本 `proposal.db`，逐表差异 `delta.json`。单独保留完成实验准入的 `proposed.db`，策略 #1 为 `proposed`，批准记录 0 条，复核材料见 `review.json`。预演时的部署参数差异为 `execution.account_id`，登记时已绑定专用账户。独立演练副本 `acceptance.db`，流程回执 `acceptance.json`。组合按 #1031 处理 970 日，同窗重跑新增 0 日。越级、重复准入、哈希偏差、联合批准启动与证据不足均返回 409。登记前部署库含 1,030 条因子、0 份策略。
 
 **回归验收**：部署解释器分组执行 40 个业务测试文件与 3 个项目约束测试文件，去重后 668 项通过。前端类型检查、生产构建及 142 项测试通过。变异复核覆盖本批新增 106 点。回执见 `moomoo-real` 下的 `exp-queue-final.txt`、`exp-scope-final-0.txt` 至 `exp-scope-final-2.txt`、`exp-meta-final.txt` 和 `expmut3/results.json`。部署按提交后的固定版本复核预演档案、研究结论及执行规格。
+
+**部署主库登记（2026-12-21，`96b8b36`）**
+
+[CI #85](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/50778952167) 的锁定依赖、最新依赖及前端作业全部通过。固定版本沿用同一份行情复评，更新输入与策略的代码版本、验证设计登记时间和设计摘要。登记时间为 2026-12-21 10:18:47 UTC。因子门、策略各门、等权比较及完整执行规格与上一轮一致。
+
+| 项目 | 部署结果 |
+|---|---|
+| 账户及执行 | OpenD 复核 FUTUINC、US、SIMULATE、ACTIVE。已绑定专用账户，`EXECUTION_MODE=off` |
+| 主库 | 与上述六表差异一致。1,031 条因子中 1,029 条退役、2 条候选。#1031 保持 `candidate`，全局试验 39 次，Test 曝光 0 次 |
+| 草案 | #1 `momentum-experiment`，B 级，`pending_admit`。审批 0 条，运行策略 0 份。登记后恢复副本的待审批列表及详情接口均返回 200 |
+| `spec_hash` | `0f1432236152c8a5e60dd9adcf76d018222a0b49907cc44484220573fec1a432` |
+| 预演文件 SHA-256 | `2d92361d25fd0c52eccb465ffa7d6776bc7be73ca4cba5fdcc1f940c84d97cf2` |
+
+**用户审批**：本机审批进程使用 `ENABLE_SCHEDULER=false`、`EXECUTION_MODE=off`。在 **Portf → 策略配置 → 待审批** 展开已有的 #1，核对 #1031、严格门、预登记条件、账户与完整哈希。选择“准入实验因子并提案”，确认状态为 `proposed`。再次核对规格，选择“批准”，确认状态为 `approved`。两步各自填写操作人、决策理由及完整 `spec_hash`。工程联调按第 6 节安排。
+
+**证据目录**：`C:\QuantAgentEnv\preflight-20261221\registration-96b8b36`。登记回执 `registration.json`，CI 记录 `ci.json`，固定版本档案 `rehearsal/momentum_preview.json`，联合恢复记录 `before/verified.json`、`after/verified.json`。
 
 ## 6. 现场验收（你操作，脚本记证据）
 

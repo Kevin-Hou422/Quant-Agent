@@ -843,14 +843,16 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   diagnostics are counted as trials without touching the frozen Test. Multi-class share counts stay
   NaN (D7). Press-release-level SUE is not added (D8); whether those numbers require a paid source has
   **not been verified**.
-- **Open** (per-item status in `backend/docs/DECISION_IMPLEMENTATION_TRACKER.md`): operator confirmation of the
-  deployment changes and momentum proposal (D13), followed by on-site checks before unattended running — a
+- **Open** (per-item status in `backend/docs/DECISION_IMPLEMENTATION_TRACKER.md`): operator admission of the
+  experimental momentum candidate and approval of strategy #1 (D13), followed by on-site checks before unattended running — a
   desktop test notification confirmed visible by a person (D15) and the intraday breaker watchdog run
   against a live OpenD (D10). The 2026-12-20 production snapshot passed restore checks for 17 main database tables,
-  five scheduler jobs and one PIT file. The configured main database contains 1,030 factor records and
-  zero strategy configurations. The deployment interpreter matches all 104 locked versions. Historical IC values
+  five scheduler jobs and one PIT file. The 2026-12-21 registration on `96b8b36` brought the deployment database to
+  1,031 factor records and one strategy draft. Candidate #1031 is bound to strategy #1 in
+  `pending_admit` with zero approvals. The dedicated SIMULATE account is configured and execution
+  remains off. Both registration snapshots passed joint restore checks. The deployment interpreter matches all 104 locked versions. Historical IC values
   retain their legacy status pending provenance. The momentum and low-volume expressions both passed DSL validation;
-  the deployment database contains zero matching syntax trees. Kevin-Hou422 registered 2026-12-14 as the
+  the pre-registration snapshot contained zero matching syntax trees. Kevin-Hou422 registered 2026-12-14 as the
   Test start for us_broad_large under the next-session rule (D12). Research retains the registered cutoff
   even when the panel ends before Test. The isolated momentum preview uses the preceding exchange session
   as the final request date and applies the configured embargo. The 2026-12-20 moomoo run covered 95 stocks
