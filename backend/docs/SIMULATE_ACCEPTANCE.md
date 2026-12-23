@@ -8,6 +8,11 @@
 
 本单的 `python` 取仓库启动脚本 `scripts\start_forward.ps1 -ShowPython` 输出的绝对路径。
 
+**2026-12-23 准备记录**：固定版本 `c448745` 复核 #1 的执行合同与专用账户，OpenD 资金、持仓、订单历史、对账及行情抽查通过。八场景均为 `not_covered`，正式前向 0 日。验收前按固定版本重新核对账户、执行库及许可。
+
+- 验收执行库：`C:\QuantAgentEnv\preflight-20261223\opend-c448745\field\acceptance.db`。证据写入同目录 `simulate_acceptance.jsonl`。
+- 正式执行库：`%LOCALAPPDATA%\QuantAgent\alphas.db`。两库文件身份已核对。阶段 A 收尾后重记资金与仓位基线，阶段 B 按正式执行库另签人工许可。
+
 - [ ] 专用 SIMULATE 账户 id：`________`（脚本要求写明 `--account`，不接受 `MOOMOO_TRD_ACC_ID=0` 自动取第一个）
 - [ ] 验收专用执行库：`________`（`--exec-db`）。正式执行库路径：`________`（按服务配置解析）。在验收记录中保留两份绝对路径，核对文件身份独立。
 - [ ] 调度器没有在跑（账户锁是整台机器共用的，同一账户同一时刻只有一个进程能动；脚本拿不到锁会报错，不会抢）

@@ -843,14 +843,17 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   diagnostics are counted as trials without touching the frozen Test. Multi-class share counts stay
   NaN (D7). Press-release-level SUE is not added (D8); whether those numbers require a paid source has
   **not been verified**.
-- **Open** (per-item status in `backend/docs/DECISION_IMPLEMENTATION_TRACKER.md`): operator admission of the
-  experimental momentum candidate and approval of strategy #1 (D13), followed by on-site checks before unattended running — a
-  desktop test notification confirmed visible by a person (D15) and the intraday breaker watchdog run
-  against a live OpenD (D10). The 2026-12-20 production snapshot passed restore checks for 17 main database tables,
-  five scheduler jobs and one PIT file. The 2026-12-21 registration on `96b8b36` brought the deployment database to
-  1,031 factor records and one strategy draft. Candidate #1031 is bound to strategy #1 in
-  `pending_admit` with zero approvals. The dedicated SIMULATE account is configured and execution
-  remains off. Both registration snapshots passed joint restore checks. The deployment interpreter matches all 104 locked versions. Historical IC values
+- **Open** (per-item status in `backend/docs/DECISION_IMPLEMENTATION_TRACKER.md`): supervised
+  SIMULATE orders across three sessions, live intraday watchdog checks and recovery, notification
+  checks at logon and under screen lock, and the final account reconciliation and launch review.
+  On 2026-12-23, CI passed on `c448745`. Strategy #1 reached `approved` through separate admission
+  and approval decisions. Momentum #1031 remains a candidate. The approved configuration keeps
+  the strict research results and the dedicated SIMULATE account. Execution remains off.
+  The deployment snapshot restored 22 main database tables, five scheduler jobs and one PIT file.
+  OpenD returned zero positions and zero open orders. A desktop test notification was confirmed.
+  An isolated integration rehearsal passed all 21 preflight checks. The order scenarios require separate
+  broker evidence. Full and incremental moomoo ingestion matched across 95 stocks and 997 sessions.
+  The deployment interpreter matches all 104 locked versions. Historical IC values
   retain their legacy status pending provenance. The momentum and low-volume expressions both passed DSL validation;
   the pre-registration snapshot contained zero matching syntax trees. Kevin-Hou422 registered 2026-12-14 as the
   Test start for us_broad_large under the next-session rule (D12). Research retains the registered cutoff

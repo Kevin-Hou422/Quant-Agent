@@ -84,7 +84,7 @@ python -m tools.research.momentum_preview --out <新目录>
 - 本轮交易日历共 990 日，选择段 970 日（2023-01-03 至 2026-11-12），其后为 20 日隔离期。Test 行情 0 行，登记起点保留 2026-12-14。因子门与组合门分别记录，组合仅含 12 个月动量，低成交量单列观察。
 - `momentum_preview.json` 收录输入摘要、研究窗口、因子门、策略各门、评级及副本规格。预演哈希对应副本的候选编号和账户配置。正式提案须核对因子准入、部署库成分编号、专用 SIMULATE 账户及运行参数，按最终规格重新计算并提交审批。
 - 合成行情预演及首次连接记录见 `C:\QuantAgentEnv\preflight-20261220\momentum` 下的 `calendar-after.json`、`synthetic-check.json`、`moomoo-request.json`。同日登录后完成 moomoo 真实行情评估。
-- 产品快照 `snap-20261220T135605Z` 联合恢复通过。当前 PIT 文件属于 `us_tech_large`。正式启动前核对 `us_broad_large` 首次回填及后续增量，首轮回填归入回放。备份复核后的放行单见 `readiness-after-backup.json`。
+- 产品快照 `snap-20261220T135605Z` 联合恢复通过。该快照的 PIT 文件属于 `us_tech_large`。`us_broad_large` 首轮回填归入回放，完整面板与增量核对见第 6 节。备份复核后的放行单见 `readiness-after-backup.json`。
 
 **moomoo 初评（2026-12-20，`97b0759`）**
 
@@ -145,15 +145,15 @@ OpenD 行情服务 `server_ver=1010`，SDK `10.11.7108`。前复权日线覆盖 
 | 环节 | 状态 | 核对项 |
 |---|---|---|
 | 登记实验草案 | `pending_admit` | 本机受信预演文件及两份 SHA-256、账户与部署参数、候选编号、试验总数 |
-| 准入实验因子并提案 | `pending_admit → proposed` | 用户在组合策略配置页核对严格门原值、等权比较、执行规格及验证设计。动量保留 `candidate` |
-| 批准 | `proposed → approved` | 用户单独批准该份策略。前两种待审状态均可转入 `rejected` |
+| 准入实验因子并提案 | `pending_admit → proposed` | 按用户授权核对严格门原值、等权比较、执行规格及验证设计。动量保留 `candidate` |
+| 批准 | `proposed → approved` | 按单份策略单独办理批准。前两种待审状态均可转入 `rejected` |
 | 工程联调 | `approved → integration` | 现场验收和人工许可见第 6 节。联调阶段正式天数为 0 |
 | 开始纸交易 | `integration → paper_running` | 用户确认收尾、基线与运行许可后操作。实验组合自此存档信号。正式起点另行登记 |
 | 申请验证 | `paper_running → verified_active` | 本规格预登记后同策略、同哈希的 forward 样本。至少 60 日，IC 均值 > 0，独立同分布与 Newey-West 两种 t 值的较小值 > 2 |
 
 1. 部署写入前由用户确认专用账户、差异与预演摘要。停写服务及调度，保留产品快照，复核恢复结果。部署使用 `EXECUTION_MODE=off`，核对 `MOOMOO_TRD_ACC_ID` 与预演账户。归档文件仅取自本机受控预演目录。
 2. 在 `backend` 使用部署解释器运行 `python -m tools.research.propose_experiment --report <momentum_preview.json> --report-sha256 <复核的文件摘要> --spec-hash <复核的规格摘要>`。登记、兼容列、试验计数与候选共用一个 SQLite 事务。编号、部署或研究依据发生变化时重新预演并提交差异。
-3. 逐表核对后交由用户办理准入及批准。各步提交操作人、理由和完整 `spec_hash`。决策谱系按步骤保存。登记异常按原事务回滚，提交后整库回退按停写快照恢复步骤办理。
+3. 逐表核对后按用户授权办理准入及批准。各步提交操作人、理由和完整 `spec_hash`。决策谱系按步骤保存。登记异常按原事务回滚，提交后整库回退按停写快照恢复步骤办理。
 
 **副本差异**：`alpha_records` 追加 `clock_version`、`ic_mean`、`ic_metrics`，1,030 条旧记录原字段一致，新增 #1031 动量候选。`alpha_ic_history` 追加 `clock_version`，`paper_fills` 追加 `traded_weight`、`unfilled_weight`。`trial_ledger` 从 38 到 39，`trial_runs` 新增 1 条。`strategy_configs` 新增 #1，状态 `pending_admit`，审批记录 0 条。Test 曝光 0 次。其余表核对一致。
 
@@ -173,13 +173,31 @@ OpenD 行情服务 `server_ver=1010`，SDK `10.11.7108`。前复权日线覆盖 
 | `spec_hash` | `0f1432236152c8a5e60dd9adcf76d018222a0b49907cc44484220573fec1a432` |
 | 预演文件 SHA-256 | `2d92361d25fd0c52eccb465ffa7d6776bc7be73ca4cba5fdcc1f940c84d97cf2` |
 
-**用户审批**：本机审批进程使用 `ENABLE_SCHEDULER=false`、`EXECUTION_MODE=off`。在 **Portf → 策略配置 → 待审批** 展开已有的 #1，核对 #1031、严格门、预登记条件、账户与完整哈希。选择“准入实验因子并提案”，确认状态为 `proposed`。再次核对规格，选择“批准”，确认状态为 `approved`。两步各自填写操作人、决策理由及完整 `spec_hash`。工程联调按第 6 节安排。
+**部署审批（2026-12-23，`c448745`）**：本机调度停止，`EXECUTION_MODE=off`。经授权通过 `POST /api/strategies/1/admit` 和 `POST /api/strategies/1/approve` 分别办理准入和批准。两次请求均提交完整 `spec_hash`、操作人、独立理由及 `activate=false`。主库及详情接口的审批谱系一致。
 
-**证据目录**：`C:\QuantAgentEnv\preflight-20261221\registration-96b8b36`。登记回执 `registration.json`，CI 记录 `ci.json`，固定版本档案 `rehearsal/momentum_preview.json`，联合恢复记录 `before/verified.json`、`after/verified.json`。
+| UTC | 决策 | 状态 |
+|---|---|---|
+| 11:39:04.287326 | `admit` | `pending_admit → proposed` |
+| 11:39:04.469091 | `approve` | `proposed → approved` |
+
+审批窗口内 `strategy_configs` 仅 #1 的状态变化，`strategy_decisions` 新增 2 行。待审 0 份，运行 0 份。部署规格、评估摘要与登记摘要一致。#1031 保留 `candidate`，组合评级 B，严格门原值与 39 次试验记录沿用登记档案。审批后独立副本直接启动与错误哈希联调均返回 409，按批准规格进入 `integration` 返回 200。联调权限为模拟交易，正式证据及天数均为 0。
+
+**登记证据目录（2026-12-21）**：`C:\QuantAgentEnv\preflight-20261221\registration-96b8b36`。登记回执 `registration.json`，CI 记录 `ci.json`，固定版本档案 `rehearsal/momentum_preview.json`，联合恢复记录 `before/verified.json`、`after/verified.json`。
 
 ## 6. 现场验收（你操作，脚本记证据）
 
-见 `docs/OPEND_FIELD_ACCEPTANCE.md`：验收专用执行库 + 人工联调许可 → 三个交易日完成八个场景 → 额外核对 R1 / R6 / R8、通知、断线 → 收尾清仓、撤许可、重记基线。
+现场按 `docs/OPEND_FIELD_ACCEPTANCE.md` 执行。阶段 A 以验收库记录八个场景，核对 R1 / R6 / R8、断线恢复及券商终态。清仓撤单、撤销验收许可并重记基线后，阶段 B 在正式执行库另签人工许可，按原规格进入工程联调。
+
+**部署核对（2026-12-23）**：证据目录 `C:\QuantAgentEnv\preflight-20261223\opend-c448745`。固定版本 `c448745` 的 [CI #86](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/51319033021) 三项通过。部署解释器隔离回归 27 份测试文件、569 项通过。审批回执 `approval.json`，联调谱系 `rehearsal/api.json`。
+
+| 项目 | 核对结果 |
+|---|---|
+| OpenD | `server_ver=1010`，SDK `10.11.7108`，FUTUINC 美股股票 SIMULATE 账户有效。现金与 `us_cash` 一致，现金及购买力覆盖 10,000 美元切片。持仓、在途及近 7 日订单均为 0。对账结果 `baseline` |
+| 行情 | moomoo 盘前独立报价抽查 AAPL、MSFT。隔离 PIT 自 2023-01-03 至 2026-12-22 回填 997 日，95 只股票最近 253 日有效收盘齐全，健康分 1.0。以首 996 日为底追加 1 日，8 个字段与完整面板一致，重复摄取 `no_new_bar`，文件摘要一致。见 `ingest/warmup.json`、`delta/match.json` |
+| 部署保障 | 盘中巡检 60 秒，接电合盖保持运行。桌面测试经现场确认，告警通道就绪。部署产品快照 `snap-20261223T114902Z` 联合恢复通过。实际启动、锁屏与重启分别取证 |
+| 部署配置 | `configured/preflight.json` 使用审批后副本及部署参数，19/21。执行模式 `off`，策略 `approved`。审批后端及调度已停止。`readiness-deployment.json` 的正式纸交易与无人值守结论均为 No-Go |
+| 工程联调副本 | `final-rehearsal/preflight.json` 使用 `integration`、进程内 `moomoo_paper` 与真实 OpenD，21/21。内存调度器注册 9 项任务，保持停止。`readiness-supervised-plan.json` 的人工监督准备项阻塞数为 0 |
+| 验收证据 | `baseline/assessment.json` 按已批准合同核对基线，八场景待覆盖。`field/acceptance.db` 为独立空验收库。固定验收版本后按该版本重取首条快照、签发监督许可，现场记录单独存入 `field/simulate_acceptance.jsonl` |
 
 ## 7. 运行保障（你）
 
