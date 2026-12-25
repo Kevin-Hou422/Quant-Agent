@@ -36,13 +36,13 @@ logger = logging.getLogger(__name__)
 SCENARIOS: Dict[str, dict] = {
     "submit_and_fill": {
         "title": "提交与成交",
-        "steps": ["收盘后 snapshot", "cycle --weight 0.01 --confirm（T 收盘后下 T+1 的 DAY 限价单）",
+        "steps": ["收盘后 snapshot", "cycle --weight <预演权重> 核对整股数与限价，T 收盘后加 --confirm 提交 T+1 的 DAY 限价单",
                   "T+1 开盘后 / 收盘后 snapshot", "T+1 收盘后 reconcile"],
         "pass": ["系统下了单", "券商侧全部成交", "执行库的成交量与券商一致", "成交后对账干净"],
     },
     "day_order_across_sessions": {
         "title": "DAY 单跨 session",
-        "steps": ["T 收盘后 cycle --confirm", "T+1 开盘后 snapshot（看这张单在不在订单列表里）",
+        "steps": ["T 收盘后 cycle --confirm", "T+1 盘中 snapshot（核对在途状态或时段内成交时间）",
                   "T+1 收盘后 snapshot（看它是否已结束）"],
         "pass": ["下单时间在 T 收盘之后", "次一交易时段开始之前这张单没有结束",
                  "次一交易时段里这张单可执行（时段内观察到在途，或券商成交时间落在时段内）",
@@ -50,13 +50,13 @@ SCENARIOS: Dict[str, dict] = {
     },
     "partial_fill_then_cancel": {
         "title": "部分成交后撤单",
-        "steps": ["挑一只流动性一般的票、限价贴近盘口下单（cycle 或 external-order）", "出现部分成交后 cancel",
+        "steps": ["预演至少 2 股，核对盘口和限价后用 cycle 提交", "出现部分成交后 cancel",
                   "snapshot", "reconcile"],
         "pass": ["出现部分成交后撤单的订单", "执行库记下的成交量等于券商的", "撤单后对账没有差异"],
     },
     "unknown_order": {
         "title": "未知订单（不是本系统下的单）",
-        "steps": ["external-order --confirm（备注不是本系统格式）", "snapshot", "reconcile",
+        "steps": ["系统委托完成对账后单独 reconcile 建立基线", "external-order --confirm", "snapshot",
                   "成交后再 reconcile；再 cycle --confirm 看是否被拦"],
         "pass": ["外部单没有被当成本系统的单", "外部单成交后对账报差异并阻断调仓"],
     },

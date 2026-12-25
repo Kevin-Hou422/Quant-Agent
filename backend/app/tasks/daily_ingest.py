@@ -164,6 +164,7 @@ class DailyIngest:
         source = str(getattr(settings, "price_source", "yahoo"))
         rebase_reason = _rebase_reason(store, dataset_name, last, inc.dataset or {}, source)
         mode = "incremental"
+        checked = inc
         if rebase_reason:
             logger.warning("[daily_ingest] %s → 整段重取历史，按新尺度作为新 vintage 追加", rebase_reason)
             start_full = store.earliest_timestamp(dataset_name) or pd.Timestamp(settings.paper_start)
@@ -173,6 +174,12 @@ class DailyIngest:
                 return IngestResult(False, dataset_name, as_of, mode="incremental",
                                     reject_reason=f"rebase_failed: {full_res.reject_reason}")
             to_write = {f: df for f, df in (full_res.dataset or {}).items() if isinstance(df, pd.DataFrame)}
+            rebuilt = to_write["close"]
+            if (set(rebuilt.columns) != set(inc_close.columns)
+                    or list(rebuilt.index[rebuilt.index > last]) != new_dates):
+                return IngestResult(False, dataset_name, as_of, mode="incremental",
+                                    reject_reason="rebase_failed: 复权重建与增量股票池或新增日期存在差异")
+            checked = full_res
             mode = "incremental_rebased"
         else:
             to_write = {f: df.loc[df.index > last] for f, df in (inc.dataset or {}).items()
@@ -195,10 +202,10 @@ class DailyIngest:
 
         # ---- 4) 交易循环消费"回填+全部增量"的完整面板（从 PIT 读） ----
         panel = store.load_pit(name=dataset_name) or {}
-        full = panel if panel.get("close") is not None else (inc.dataset or {})
+        full = panel
         # 复审 2026-10-19 N04-b：交出去的面板必须和健康门检查的那份**同一个末日、同一个股票池**
         # （PIT 读回来少了最后一天 / 少了票，交易就会用一份没被检查过的面板）
-        ident = _identity_of(full, inc.dataset or {}, as_of)
+        ident = _identity_of(full, checked.dataset or {}, as_of)
         if (ident is None or ident["last_day"] != ident["checked_last_day"]
                 or ident["universe_digest"] != ident["checked_universe_digest"]):
             why = ("算不出输入身份" if ident is None else
@@ -212,7 +219,7 @@ class DailyIngest:
                     len(new_dates), first_new.date(), max(new_dates).date(),
                     None if close is None else close.shape)
         return IngestResult(
-            True, dataset_name, as_of, health_score=inc.health_score,
+            True, dataset_name, as_of, health_score=checked.health_score,
             n_dates=0 if close is None else len(close),
             n_tickers=0 if close is None else close.shape[1],
             dataset=full, mode=mode,

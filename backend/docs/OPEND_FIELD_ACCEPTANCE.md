@@ -52,16 +52,23 @@
 
 公共参数：`python tools\ops\simulate_acceptance.py --account <id> --exec-db <验收执行库> --actor <你>`。
 
+**阶段 A 准备复核（2026-12-25）**：基线 `681d225` 通过 CI。专用账户为空仓，近 7 日订单 0 张。验收对账将日损益写入独立执行库。验收调仓与全平的券商备注分别以 `qtR`、`qtF` 开头，正式库保留 `qaR`、`qaF`。证据按原始备注和券商委托号核对。当前八场景 0/8。
+
+开工顺序：固定修订版并核对 CI，更新备份，核对账户、执行库身份与切片，签当班人工许可，按 `SIMULATE_ACCEPTANCE.md` 预演每个场景的股数和限价。跨班前复查许可到期时刻。阶段 A 的 `field` 目录只收录固定版本的现场记录。
+
 ## 3. 三个交易日的安排
+
+按纽约交易日排期。以 2026-12-28 为 T，北京时间 12 月 29 日 05:30 做盘后验收，12 月 29 日 22:30 至 30 日 05:00 取 T+1 盘中证据，12 月 30 日 05:00 后做收盘对账，12 月 31 日 05:00 后复核 T+2 结果。按实际成交进度顺延部分成交、未知订单及全平窗口。
 
 每个场景用**不同的票**，避免互相干扰。证据统一写在验收执行库同目录的 `simulate_acceptance.jsonl`。
 
 | 时点 | 做什么 |
 |---|---|
-| T 收盘后 | `submit_and_fill`、`day_order_across_sessions`、`restart_dedup`（两次 cycle）、`crash_recovery`（含新进程 reconcile 与再 cycle）、`input_anomaly`、`unknown_order`（先 reconcile，再 external-order） |
+| T 收盘后 | `submit_and_fill`、`day_order_across_sessions`、`restart_dedup`（两次 cycle）、`crash_recovery`（含新进程 reconcile 与再 cycle）、`input_anomaly` |
 | T+1 盘中 | `day_order_across_sessions` 盘中 snapshot。`partial_fill_then_cancel`：挑流动性一般的票，限价贴盘口下单，部分成交后 cancel。额外核对 R6（第 4 节） |
-| T+1 收盘后 | 各场景 snapshot / reconcile。`unknown_order` 成交后 reconcile 再 cycle，看是否被拦。`kill_switch_flatten`：有持仓后 engage |
-| T+2 收盘后 | `kill_switch_flatten` maintain，直到清空，然后 reset |
+| T+1 收盘后 | 各场景 snapshot / reconcile。先核对系统委托终态、成交量及 clean 对账，保存结果 |
+| 独立窗口 | `unknown_order`：先 reconcile，再 external-order。成交后 reconcile、cycle，核对差异拦截，人工查清后 accept。复核持仓及在途单，再执行 `kill_switch_flatten` 的 engage |
+| T+2 及后续收盘后 | `kill_switch_flatten` 执行 maintain，清仓及在途单归零后 reset |
 | 每个场景做完 | `verify --scenario <场景>`，结论抄进 `SIMULATE_ACCEPTANCE.md` 的结果栏 |
 
 失败判定以 `verify` 的逐项结论为准。脚本判"过"只说明这次记录满足条件，你还要在券商端核对成交回报。

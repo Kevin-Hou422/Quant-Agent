@@ -853,6 +853,12 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   OpenD returned zero positions and zero open orders. A desktop test notification was confirmed.
   An isolated integration rehearsal passed all 21 preflight checks. The order scenarios require separate
   broker evidence. Full and incremental moomoo ingestion matched across 95 stocks and 997 sessions.
+  On 2026-12-25, [CI #87](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/51331800561)
+  passed on `681d225`. The refreshed backup restored all three components. The isolated moomoo panel
+  reached 999 sessions through December 24 after an adjusted-price rebuild. All 95 stocks covered
+  the latest 253 sessions. The integration copy passed 21 checks. The deployment remains `approved`
+  with execution off. Field acceptance stands at 0/8. Preview whole shares and limit prices before
+  submitting supervised orders, then reconcile the account before switching execution databases.
   The deployment interpreter matches all 104 locked versions. Historical IC values
   retain their legacy status pending provenance. The momentum and low-volume expressions both passed DSL validation;
   the pre-registration snapshot contained zero matching syntax trees. Kevin-Hou422 registered 2026-12-14 as the

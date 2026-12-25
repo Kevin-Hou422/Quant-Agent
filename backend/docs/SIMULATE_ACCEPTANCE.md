@@ -23,6 +23,12 @@
 下面命令都省略了公共参数：`python tools/ops/simulate_acceptance.py --account <id> --exec-db <路径> --actor <你>`。
 所有下单 / 撤单 / 动熔断的命令不带 `--confirm` 时只打印要做什么。单笔上限缺省 5 股、2000 美元（`--max-qty`、`--max-notional`）。
 
+**2026-12-25 预演复核**：以 10,000 美元切片、空仓和当次 OpenD 报价预演，AAPL 与 MSFT 的 1% 权重均对应 0 股。按当次报价调整权重后分别得到 1 股。现场按实时切片权益、持仓和参考价重新计算。
+
+1. 验收库与部署主库、调度库逐一核对文件身份。按 `OPEND_FIELD_ACCEPTANCE.md` 第 2 节签发本班 `supervised` 许可。验收订单、对账和日损益均写入验收库。
+2. 先执行 `cycle --scenario <场景> --ticker <票> --weight <预演权重>`。空仓买入 1 股可从 `1.1 × 参考价 / 切片权益` 起算。异常输入场景预演时一并传入 `--ref-skew 0.3`。部分成交场景预留至少 2 股。
+3. 核对方向、整股数、限价及目标金额。确认调仓单和外部验收单各在 5 股、2,000 美元与人工许可额度内，再加 `--confirm`。按场景保存券商委托号。验收调仓、全平分别核对 `qtR`、`qtF` 原始备注。撤单按场景、账户、执行合同及委托号核对归属。
+
 ## 场景
 
 每个场景做完跑 `verify --scenario <场景>`，把输出的逐项结论抄进"结果"一栏；不通过的写清楚哪一项、券商端看到的是什么。
@@ -32,7 +38,7 @@
 | 步骤 | 命令 / 动作 | 要看什么 |
 |---|---|---|
 | 1 | T 收盘后 `snapshot --scenario submit_and_fill --note 开始前` | 账户、持仓、订单列表 |
-| 2 | `cycle --scenario submit_and_fill --ticker <票> --weight 0.01 --confirm` | 系统下了 DAY 限价单，委托号 |
+| 2 | `cycle --scenario submit_and_fill --ticker <票> --weight <预演权重> --confirm` | 系统下了 DAY 限价单，委托号 |
 | 3 | T+1 收盘后 `snapshot`、`reconcile` | 券商端 FILLED_ALL；对账 clean |
 
 判定：系统下了单；券商侧全部成交；执行库的成交量与券商一致；成交后对账干净。
@@ -43,7 +49,7 @@
 
 | 步骤 | 命令 / 动作 | 要看什么 |
 |---|---|---|
-| 1 | T 收盘后 `cycle --scenario day_order_across_sessions --ticker <票> --weight 0.01 --confirm` | 下单时刻在 T 收盘之后 |
+| 1 | T 收盘后 `cycle --scenario day_order_across_sessions --ticker <票> --weight <预演权重> --confirm` | 下单时刻在 T 收盘之后 |
 | 2 | T+1 开盘后、收盘前 `snapshot --note 次日盘中` | 这张单**仍在途**（SUBMITTED 等非终态），或已成交且券商成交时间在 T+1 开盘之后 |
 | 3 | T+1 收盘后 `snapshot --note 次日收盘后` | 这张单已结束（成交或 DAY 过期），没有挂到 T+2 |
 
@@ -57,7 +63,7 @@
 
 | 步骤 | 命令 / 动作 | 要看什么 |
 |---|---|---|
-| 1 | 挑流动性一般的票、限价贴近盘口：`cycle … --confirm` 或 `external-order … --confirm` | 委托号 |
+| 1 | 按盘口选票，预演至少 2 股：`cycle --scenario partial_fill_then_cancel --ticker <票> --weight <预演权重> --confirm` | 系统委托号 |
 | 2 | 出现部分成交后 `cancel --scenario partial_fill_then_cancel --broker-order-id <号> --confirm` | 券商端 CANCELLED_PART |
 | 3 | `reconcile --scenario partial_fill_then_cancel` | 执行库成交量 = 券商成交量；对账无差异 |
 
@@ -71,7 +77,7 @@
 | 步骤 | 命令 / 动作 | 要看什么 |
 |---|---|---|
 | 1 | `reconcile --scenario unknown_order`（先有对账基准） | |
-| 2 | `external-order --scenario unknown_order --ticker <票> --side BUY --qty 1 --limit <价> --confirm`（备注不是本系统格式；也可以直接在 moomoo 客户端里下） | 委托号 |
+| 2 | `external-order --scenario unknown_order --ticker <票> --side BUY --qty 1 --limit <价> --confirm`（脚本记录外部备注及券商委托号） | 委托号 |
 | 3 | 成交后 `reconcile`，再 `cycle … --confirm` | 对账报差异；调仓被拦、没有新下单 |
 
 判定：外部单没有被当成本系统的单；外部单成交后对账报差异并阻断调仓。核对券商端之后用 `accept --scenario unknown_order --reason "…" --confirm` 接受差异（作用于验收执行库；API 的 `/execution/reconcile/accept` 用的是缺省执行库，验收时不要用它），再 `cycle` 确认恢复调仓。
@@ -83,7 +89,7 @@
 
 | 步骤 | 命令 / 动作 | 要看什么 |
 |---|---|---|
-| 1 | `cycle --scenario restart_dedup --ticker <票> --weight 0.01 --confirm` | 委托号 |
+| 1 | `cycle --scenario restart_dedup --ticker <票> --weight <预演权重> --confirm` | 委托号 |
 | 2 | 同一决策日再跑一次同样的命令（脚本每次都是新进程 = 重启） | 第二次没有新下单 |
 | 3 | `snapshot` | 券商端每个备注只有一张单 |
 
@@ -108,7 +114,7 @@
 
 | 步骤 | 命令 / 动作 | 要看什么 |
 |---|---|---|
-| 1 | `cycle --scenario input_anomaly --ticker <票> --weight 0.01 --ref-skew 0.3 --confirm`（决策参考价比独立报价偏 30%） | 风控门拒绝（价格偏离），没有下单 |
+| 1 | `cycle --scenario input_anomaly --ticker <票> --weight <预演权重> --ref-skew 0.3 --confirm`（决策参考价比独立报价偏 30%） | 风控门拒绝（价格偏离），没有下单 |
 
 判定：异常输入下没有下单，且被风控门或预检拦下。另可人工核对：数据源 / 规格对不上时每日循环不调仓（见每日记录的 quarantine / spec 字段）。
 只认参考价与独立报价 / 持仓价对不上的拒单（`quote_mismatch` / `price_mismatch`）；被别的原因拦下不算（审计 R8）。
@@ -119,7 +125,7 @@
 
 | 步骤 | 命令 / 动作 | 要看什么 |
 |---|---|---|
-| 1 | `cycle --scenario crash_recovery --ticker <票> --weight 0.01 --crash-after-submit --confirm`（第一张单被券商接受后进程立即退出，退出码 70） | 券商端有这张单 |
+| 1 | `cycle --scenario crash_recovery --ticker <票> --weight <预演权重> --crash-after-submit --confirm`（第一张单被券商接受后进程立即退出，退出码 70） | 券商端有这张单 |
 | 2 | 新进程 `reconcile --scenario crash_recovery` | 没有悬而未决的单；执行库记下了它的委托号 |
 | 3 | 同一决策日再 `cycle … --confirm`；`snapshot` | 没有重复下单 |
 

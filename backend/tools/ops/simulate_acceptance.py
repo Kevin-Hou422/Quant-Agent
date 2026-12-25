@@ -6,13 +6,13 @@ simulate_acceptance.py — 专用 SIMULATE 账户的人工监督验收：动作�
 
 每个场景怎么做、看什么、什么算过，见 `docs/SIMULATE_ACCEPTANCE.md`（证据模板）；`plan` 打印同一份清单。
 
-    python tools/ops/simulate_acceptance.py --account <acc_id> --exec-db <验收专用执行库> plan
+    python tools/ops/simulate_acceptance.py --account <acc_id> --exec-db <验收专用执行库> --actor <你> plan
     … snapshot   --scenario <场景> [--note …]
-    … cycle      --scenario <场景> --ticker AAPL --weight 0.01 [--ref-skew 0.3] [--crash-after-submit] --confirm
+    … cycle      --scenario <场景> --ticker <票> --weight <预演权重> [--ref-skew 0.3] [--crash-after-submit] [--confirm]
     … reconcile  --scenario <场景>
     … maintain   --scenario <场景> --confirm
-    … kill-switch engage|reset --scenario <场景> --actor <你> --reason "…" --confirm
-    … external-order --scenario unknown_order --ticker AAPL --side BUY --qty 1 --limit 150 --confirm
+    … kill-switch engage|reset --scenario <场景> --reason "…" --confirm
+    … external-order --scenario unknown_order --ticker <票> --side BUY --qty 1 --limit <预演限价> [--confirm]
     … cancel     --scenario <场景> --broker-order-id <id> --confirm
     … accept     --scenario <场景> --reason "…" --confirm        （人工接受对账差异：以券商当前状态为新基准）
     … verify     --scenario <场景>
@@ -34,9 +34,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import uuid
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Optional
@@ -48,6 +50,7 @@ from app.core.execution.acceptance_evidence import (  # noqa: E402,F401  判定�
     ANOMALY_REASONS,
     CHECKS,
     SCENARIOS,
+    _scenario_orders,
     _check_day_order,
     _check_input_anomaly,
     _check_kill_switch,
@@ -58,6 +61,8 @@ from app.core.execution.acceptance_evidence import (  # noqa: E402,F401  判定�
     read_evidence,
 )
 
+from app.core.execution.order_manager import OrderManager  # noqa: E402
+
 EVIDENCE_NAME = "simulate_acceptance.jsonl"
 EXTERNAL_PREFIX = "acceptance-external-"
 
@@ -67,6 +72,47 @@ class AcceptanceRefused(RuntimeError):
 
 def _hard_exit() -> None:
     os._exit(70)
+
+
+class _FieldGateway:
+    """仅在验收委托传输时使用 qtR / qtF。证据快照保留券商原始备注。"""
+
+    def __init__(self, gateway):
+        self.gateway = gateway
+
+    def __getattr__(self, name):
+        return getattr(self.gateway, name)
+
+    def place(self, req):
+        from app.core.execution.order_builder import is_own_client_id
+        if not is_own_client_id(req.client_id):
+            raise AcceptanceRefused("验收调仓与全平须使用系统委托号")
+        return self.gateway.place(replace(req, client_id="qt" + req.client_id[2:]))
+
+    def orders(self, since):
+        from app.core.execution.order_builder import is_own_client_id
+        query = self.gateway.orders(since)
+        orders = []
+        for order in query.orders:
+            cid = order.client_id or ""
+            if cid.startswith(("qtR", "qtF")):
+                order = replace(order, client_id="qa" + cid[2:])
+            elif is_own_client_id(cid):
+                # 保留正式委托的状态和成交，验收账本按外部委托处理。
+                order = replace(order, client_id="deployment:" + cid)
+            orders.append(order)
+        return replace(query, orders=orders)
+
+
+class _FieldOrderManager(OrderManager):
+    """在订单意图落库前复核实际委托，熔断全平沿用生产路径。"""
+
+    def _submit(self, o, decision_date, rep):
+        from app.core.execution.order_builder import PURPOSE_REBALANCE
+        if o.purpose == PURPOSE_REBALANCE:
+            self.session.check_size(o.qty, o.limit_price)
+            self.session.require_supervised(o.qty * o.limit_price)
+        return super()._submit(o, decision_date, rep)
 
 
 class AcceptanceSession:
@@ -83,6 +129,9 @@ class AcceptanceSession:
         self.actor = actor
         self.now = now or (lambda: datetime.now(timezone.utc))
         self.max_qty, self.max_notional = int(max_qty), float(max_notional)
+        if self.max_qty < 1 or not math.isfinite(self.max_notional) or self.max_notional <= 0:
+            raise AcceptanceRefused("验收限额须为正数")
+        self._manager = None
         self._om_factory = om_factory
         self._crash = crash
         desc = gateway.describe()
@@ -135,8 +184,34 @@ class AcceptanceSession:
     def _om(self):
         if self._om_factory is not None:
             return self._om_factory(self.gw, self.store, self.now)
-        from app.core.execution.order_manager import OrderManager
-        return OrderManager.from_settings(self.gw, self.store, clock=self.now)
+        if self._manager is None:
+            from app.db.position_store import PositionStore
+            positions = PositionStore(db_url=str(self.store._engine.url))
+            self._manager = _FieldOrderManager.from_settings(
+                _FieldGateway(self.gw), self.store, position_store=positions, clock=self.now)
+            self._manager.session = self
+        return self._manager
+
+    def close(self):
+        if self._manager is not None:
+            self._manager.pstore._engine.dispose()
+            self._manager = None
+
+    def check_size(self, qty, limit):
+        if type(qty) is not int or not 0 < qty <= self.max_qty:
+            raise AcceptanceRefused(f"数量 {qty} 超出 1–{self.max_qty}")
+        if not math.isfinite(limit) or limit <= 0:
+            raise AcceptanceRefused("限价须为有限正数")
+        if qty * limit > self.max_notional:
+            raise AcceptanceRefused(f"金额 {qty * limit:,.2f} 超过单笔上限 {self.max_notional:,.2f}")
+
+    def require_supervised(self, notional):
+        from app.core.execution.run_permit import evaluate
+        dec = evaluate(self.store, account=int(self.env["acc_id"]), now=self.now())
+        if not dec.allowed or dec.mode != "supervised":
+            raise AcceptanceRefused("需要有效的人工联调运行许可：" + "；".join(dec.reasons))
+        if notional > dec.max_order_notional:
+            raise AcceptanceRefused("委托金额超过人工联调许可上限")
 
     def _need(self, confirm: bool, what: str) -> bool:
         if not confirm:
@@ -159,6 +234,8 @@ class AcceptanceSession:
         om = self._om()
         acct = self.gw.account()
         equity = om.slice_equity(acct.total_assets) or om.paper_aum
+        if not math.isfinite(weight) or not math.isfinite(ref_skew) or ref_skew <= -1:
+            raise AcceptanceRefused("目标权重和参考价偏移须为有效数值")
         if abs(weight) * equity > self.max_notional:
             raise AcceptanceRefused(f"目标 {weight:.2%} × 切片权益 {equity:,.0f} = {abs(weight) * equity:,.0f} 美元，"
                                     f"超过单笔上限 {self.max_notional:,.0f}")
@@ -168,12 +245,22 @@ class AcceptanceSession:
         ref = float(quote.price) * (1.0 + float(ref_skew))
         decision = last_closed_session(self.now())
         what = f"按 {decision} 决策、目标 {ticker} {weight:.2%}、参考价 {ref:.2f}（报价 {quote.price:.2f}）跑一次调仓周期"
+        from app.core.execution.order_builder import build_rebalance_orders
+        pos = self.gw.positions().get(ticker)
+        plan = build_rebalance_orders(pd.Series({ticker: weight}), {ticker: pos.qty if pos else 0},
+                                      pd.Series({ticker: ref}), equity, decision, book_id=om.book_id,
+                                      band_bps=om.limit_band_bps, allow_short=om.limits.allow_short)
+        for order in plan.orders:
+            self.check_size(order.qty, order.limit_price)
+            what += f"，{order.side} {order.qty} 股，限价 {order.limit_price}"
+        if not plan.orders:
+            what += "，整股委托 0 张"
         if not self._need(confirm, what):
             return None
         before = {r.client_id for r in self.store.orders()}
         crashed = {"after": None}
         if crash_after_submit:
-            real_place = self.gw.place
+            real_place = om.gw.place
 
             def place_then_crash(req):
                 oid = real_place(req)
@@ -181,9 +268,13 @@ class AcceptanceSession:
                 self._record(scenario, "crash", {"decision_date": str(decision), "submitted": [crashed["after"]]})
                 self._crash()
                 return oid
-            self.gw.place = place_then_crash
-        rep = om.run_cycle(pd.Series({ticker: float(weight)}), pd.Series({ticker: ref}),
-                           pd.Series({ticker: 1e12}), decision)
+            om.gw.place = place_then_crash
+        try:
+            rep = om.run_cycle(pd.Series({ticker: float(weight)}), pd.Series({ticker: ref}),
+                               pd.Series({ticker: 1e12}), decision)
+        finally:
+            if crash_after_submit:
+                om.gw.place = real_place
         new = [self._order_row(r) for r in self.store.orders() if r.client_id not in before]
         return self._record(scenario, "cycle", {
             "decision_date": str(decision), "ticker": ticker, "weight": weight, "ref_price": ref,
@@ -213,20 +304,18 @@ class AcceptanceSession:
     def external_order(self, scenario: str, ticker: str, side: str, qty: int, limit: float, *,
                        confirm: bool = False) -> Optional[dict]:
         from app.core.execution.broker_gateway import OrderRequest
-        if not (0 < int(qty) <= self.max_qty):
-            raise AcceptanceRefused(f"数量 {qty} 超出 1–{self.max_qty}")
-        if int(qty) * float(limit) > self.max_notional:
-            raise AcceptanceRefused(f"金额 {int(qty) * float(limit):,.0f} 超过单笔上限 {self.max_notional:,.0f}")
+        self.check_size(qty, limit)
+        if side.upper() not in ("BUY", "SELL"):
+            raise AcceptanceRefused("委托方向须为 BUY 或 SELL")
         req = OrderRequest(client_id=EXTERNAL_PREFIX + uuid.uuid4().hex[:12], ticker=ticker, side=side.upper(),
                            qty=int(qty), limit_price=float(limit))
         if not self._need(confirm, f"直接向券商下一张不是本系统格式的单：{req}"):
             return None
-        # 2026-10-25 审计 R3：绕过 OrderManager 直接下单的入口也要有效的运行许可（验收执行库里的那份）
-        from app.core.execution.run_permit import evaluate
-        dec = evaluate(self.store, account=int(self.env.get("acc_id") or 0), now=self.now())
-        if not dec.allowed:
-            raise AcceptanceRefused("运行许可不通过：" + "; ".join(dec.reasons))
-        oid = self.gw.place(req)
+        with self._om()._account_lock():
+            self.require_supervised(qty * limit)
+            if self.store.kill_switch().get("engaged"):
+                raise AcceptanceRefused("熔断期间暂停外部验收单")
+            oid = self.gw.place(req)
         return self._record(scenario, "external_order", {"request": req.__dict__, "broker_order_id": oid,
                                                           **self._state()})
 
@@ -242,7 +331,12 @@ class AcceptanceSession:
     def cancel(self, scenario: str, broker_order_id: str, *, confirm: bool = False) -> Optional[dict]:
         if not self._need(confirm, f"撤单 {broker_order_id}"):
             return None
-        self.gw.cancel(str(broker_order_id))
+        with self._om()._account_lock():
+            rows = [r for r in read_evidence(self.evidence_file) if r["scenario"] == scenario
+                    and r["account"]["acc_id"] == self.env["acc_id"] and r["contract"] == self.contract]
+            if str(broker_order_id) not in _scenario_orders(rows):
+                raise AcceptanceRefused("撤单须对应本场景、同一账户及执行合同的委托号")
+            self.gw.cancel(str(broker_order_id))
         return self._record(scenario, "cancel", {"broker_order_id": str(broker_order_id), **self._state()})
 
     def verify(self, scenario: str) -> dict:
@@ -299,9 +393,23 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     from app.core.execution.broker_gateway import make_gateway_from_settings
     from app.db.execution_store import ExecutionStore
     db = Path(a.exec_db).expanduser().resolve()
+    from app.config import settings
+    from app.tasks.backup import _sqlite_path_from_url
+    for url in (settings.database_url, settings.scheduler_db_url):
+        protected = _sqlite_path_from_url(url)
+        if protected and (db == protected or (db.exists() and protected.exists() and db.samefile(protected))):
+            print("拒绝：验收执行库须独立于正式主库及调度库")
+            return 2
+    if a.account <= 0 or a.account != int(settings.moomoo_trd_acc_id):
+        print("拒绝：请在部署配置和命令中指定同一专用模拟账户")
+        return 2
+    if a.cmd in ("cycle", "external-order") and a.confirm and settings.execution_mode != "moomoo_paper":
+        print("拒绝：验收下单须在当前进程设置 EXECUTION_MODE=moomoo_paper")
+        return 2
     store = ExecutionStore(db_url=f"sqlite:///{db.as_posix()}")
-    gw = make_gateway_from_settings()
+    s = gw = None
     try:
+        gw = make_gateway_from_settings()
         s = AcceptanceSession(gw, store, account=a.account, evidence_file=db.parent / EVIDENCE_NAME, actor=a.actor,
                               max_qty=a.max_qty, max_notional=a.max_notional)
         out = {
@@ -320,6 +428,8 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         print(f"拒绝：{exc}")
         return 2
     finally:
+        if s is not None:
+            s.close()
         close = getattr(gw, "close", None)
         if close:
             close()

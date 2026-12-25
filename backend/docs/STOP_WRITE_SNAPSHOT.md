@@ -140,6 +140,8 @@ python tools\ops\recovery_drill.py --from-snapshot <BACKUP_DIR>\snap-… --work 
 
 `C:\QuantAgentEnv\preflight-20261223\opend-c448745` 下 `settled-restore.json`、`quiet-last-backup.json` 保存恢复结果和备份回执。`readiness-input.json` 记录告警文件、准备阶段快照及备份回执摘要。产品快照覆盖部署 PIT 的 `us_tech_large`，`us_broad_large` 摄取演练使用独立目录。
 
+**现场验收前复验（2026-12-25）**：调度与后端停止期间完成每日产品备份 `snap-20261225T132343Z`，`cross_item_consistent=true`。隔离恢复后主库 22 张表逐表一致，调度库 5 个作业，PIT 1 个文件（`us_tech_large`）。恢复凭据见 `C:\QuantAgentEnv\preflight-20261225\field-681d225\restore.json`。`us_broad_large` 的 999 日行情复核单独保存在 `ingest-fixed`。现场开工前按 48 小时时效复核最新备份。
+
 ## 4. 恢复之后、上线之前（只有真要换回活库时）
 
 1. 换回活库要你确认，本清单不提供命令。

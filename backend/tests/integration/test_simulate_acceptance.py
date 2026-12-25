@@ -80,7 +80,7 @@ class TestSafety:
         e = _env(tmp_path)
         s = _session(e, tmp_path)
         _after_close(e, D1)
-        assert s.cycle("submit_and_fill", "AAA", 0.01) is None
+        assert s.cycle("submit_and_fill", "AAA", 0.002) is None
         assert s.external_order("unknown_order", "AAA", "BUY", 1, 50.0) is None
         assert s.kill_switch("kill_switch_flatten", True, "测试") is None
         assert e.ctx.calls_of("place_order") == [] and not (tmp_path / sa.EVIDENCE_NAME).exists()
@@ -119,7 +119,7 @@ class TestScenarios:
         s = _session(e, tmp_path)
         _after_close(e, D1)
         assert _verdict(s, "submit_and_fill")[0] is False                     # 还什么都没做
-        s.cycle("submit_and_fill", "AAA", 0.01, confirm=True)
+        s.cycle("submit_and_fill", "AAA", 0.002, confirm=True)
         _next_open(e, D2, {"AAA": 50.1})
         _after_close(e, D2, {"AAA": 50.3})
         s.snapshot("submit_and_fill")
@@ -131,7 +131,7 @@ class TestScenarios:
         e = _env(tmp_path)
         s = _session(e, tmp_path)
         _after_close(e, D1)
-        s.cycle("day_order_across_sessions", "AAA", 0.01, confirm=True)
+        s.cycle("day_order_across_sessions", "AAA", 0.002, confirm=True)
         _next_open(e, D2, {"AAA": 60.0})                                     # 开在限价之上：不成交
         s.snapshot("day_order_across_sessions", "次日开盘后")
         assert _verdict(s, "day_order_across_sessions")[1] == {
@@ -147,7 +147,7 @@ class TestScenarios:
         e = _env(tmp_path)
         s = _session(e, tmp_path)
         _after_close(e, D1)
-        rec = s.cycle("partial_fill_then_cancel", "AAA", 0.01, confirm=True)
+        rec = s.cycle("partial_fill_then_cancel", "AAA", 0.002, confirm=True)
         oid = rec["data"]["submitted"][0]["broker_order_id"]
         _next_open(e, D2, {"AAA": 50.0}, ratio=0.5)
         s.cancel("partial_fill_then_cancel", oid, confirm=True)
@@ -165,21 +165,21 @@ class TestScenarios:
         _next_open(e, D2, {"AAA": 50.0})
         _after_close(e, D2, {"AAA": 50.0})
         s.reconcile("unknown_order")
-        s.cycle("unknown_order", "AAA", 0.01, confirm=True)
+        s.cycle("unknown_order", "AAA", 0.002, confirm=True)
         ok, checks = _verdict(s, "unknown_order")
         assert ok, checks
         with pytest.raises(sa.AcceptanceRefused, match="reason"):
             s.accept("unknown_order", "  ", confirm=True)
         rec = s.accept("unknown_order", "核对过：3 股是验收时手工下的外部单", confirm=True)
         assert rec["data"]["report"]["status"] == "accepted"
-        assert s.cycle("unknown_order", "AAA", 0.01, confirm=True)["data"]["report"]["blocked"] == ""
+        assert s.cycle("unknown_order", "AAA", 0.002, confirm=True)["data"]["report"]["blocked"] == ""
 
     def test_restart_dedup(self, tmp_path):
         e = _env(tmp_path)
         _after_close(e, D1)
-        _session(e, tmp_path, pid=101).cycle("restart_dedup", "AAA", 0.01, confirm=True)
+        _session(e, tmp_path, pid=101).cycle("restart_dedup", "AAA", 0.002, confirm=True)
         s2 = _session(e, tmp_path, pid=102)                                   # "重启"：新进程、同一个执行库
-        s2.cycle("restart_dedup", "AAA", 0.01, confirm=True)
+        s2.cycle("restart_dedup", "AAA", 0.002, confirm=True)
         ok, checks = _verdict(s2, "restart_dedup")
         assert ok, checks
 
@@ -187,7 +187,7 @@ class TestScenarios:
         e = _env(tmp_path)
         s = _session(e, tmp_path)
         _after_close(e, D1)
-        s.cycle("kill_switch_flatten", "AAA", 0.01, confirm=True)
+        s.cycle("kill_switch_flatten", "AAA", 0.002, confirm=True)
         _next_open(e, D2, {"AAA": 50.0})
         _after_close(e, D2, {"AAA": 50.0})
         s.kill_switch("kill_switch_flatten", True, "验收：熔断续平", confirm=True)
@@ -202,7 +202,7 @@ class TestScenarios:
         e = _env(tmp_path)
         s = _session(e, tmp_path)
         _after_close(e, D1)
-        s.cycle("input_anomaly", "AAA", 0.01, confirm=True, ref_skew=0.3)
+        s.cycle("input_anomaly", "AAA", 0.002, confirm=True, ref_skew=0.3)
         ok, checks = _verdict(s, "input_anomaly")
         assert ok, checks
         assert e.ctx.calls_of("place_order") == []
@@ -211,10 +211,10 @@ class TestScenarios:
         e = _env(tmp_path)
         _after_close(e, D1)
         with pytest.raises(Crash):
-            _session(e, tmp_path, pid=201).cycle("crash_recovery", "AAA", 0.01, confirm=True, crash_after_submit=True)
+            _session(e, tmp_path, pid=201).cycle("crash_recovery", "AAA", 0.002, confirm=True, crash_after_submit=True)
         s = _session(e, tmp_path, pid=202)
         s.reconcile("crash_recovery")
-        s.cycle("crash_recovery", "AAA", 0.01, confirm=True)
+        s.cycle("crash_recovery", "AAA", 0.002, confirm=True)
         ok, checks = _verdict(s, "crash_recovery")
         assert ok, checks
         assert len(e.ctx.calls_of("place_order")) == 1
@@ -415,3 +415,127 @@ def test_every_record_carries_the_execution_contract(tmp_path):
     e = _env(tmp_path)
     row = _session(e, tmp_path).snapshot("submit_and_fill")
     assert row["contract"] == contract_of_settings() and len(row["contract"]) == 16
+
+
+def test_field_reconcile_keeps_pnl_out_of_deployment(tmp_path, monkeypatch):
+    import sqlite3
+
+    deployment = tmp_path / "deployment.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{deployment.as_posix()}")
+    e = _env(tmp_path)
+    _after_close(e, D1)
+    session = sa.AcceptanceSession(e.gw, e.es, account=ACC, evidence_file=tmp_path / sa.EVIDENCE_NAME,
+                                   actor="tester", now=e.clock)
+    session.reconcile("submit_and_fill")
+    assert not deployment.exists()
+    with sqlite3.connect(tmp_path / "e.db") as conn:
+        assert conn.execute("select count(*) from paper_daily_pnl").fetchone()[0] == 1
+
+
+def test_field_cli_refuses_deployment_before_opening_gateway(tmp_path, monkeypatch):
+    from app.config import settings
+    from app.core.execution import broker_gateway
+
+    db = tmp_path / "production.db"
+    db.touch()
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{db.as_posix()}")
+    monkeypatch.setattr(settings, "moomoo_trd_acc_id", ACC)
+    monkeypatch.setattr(broker_gateway, "make_gateway_from_settings", lambda: pytest.fail("opened gateway"))
+    alias = tmp_path / "alias.db"
+    alias.hardlink_to(db)
+    for path in (db, alias):
+        assert sa.main(["--account", str(ACC), "--exec-db", str(path),
+                        "snapshot", "--scenario", "submit_and_fill"]) == 2
+    assert db.stat().st_size == 0
+
+
+@pytest.mark.parametrize("weight,cap,why", [(0.003, 2000, "1–5"), (0.002, 200, "单笔上限")])
+def test_cycle_caps_apply_to_actual_limit_order(tmp_path, weight, cap, why):
+    e = _env(tmp_path)
+    _after_close(e, D1)
+    session = _session(e, tmp_path, max_notional=cap)
+    with pytest.raises(sa.AcceptanceRefused, match=why):
+        session.cycle("submit_and_fill", "AAA", weight, confirm=True)
+    assert not e.ctx.calls_of("place_order") and not e.es.orders()
+
+
+def test_external_order_checks_permit_limit_and_kill_switch(tmp_path):
+    from app.core.execution.run_permit import issue
+
+    e = _env(tmp_path)
+    _after_close(e, D1)
+    session = _session(e, tmp_path, permit=False)
+    issue(e.es, mode="supervised", actor="tester", reason="验收", account=ACC, hours=2,
+          max_order_notional=50, now=e.clock())
+    with pytest.raises(sa.AcceptanceRefused, match="许可"):
+        session.external_order("unknown_order", "AAA", "BUY", 2, 50, confirm=True)
+    e.es.set_kill_switch(True, "tester", "暂停")
+    with pytest.raises(sa.AcceptanceRefused, match="熔断"):
+        session.external_order("unknown_order", "AAA", "BUY", 1, 50, confirm=True)
+    assert not e.ctx.calls_of("place_order")
+
+
+@pytest.mark.parametrize("price", [float("nan"), float("inf"), -1.0, 0.0])
+def test_external_order_rejects_invalid_prices(tmp_path, price):
+    e = _env(tmp_path)
+    _after_close(e, D1)
+    session = _session(e, tmp_path)
+    with pytest.raises(sa.AcceptanceRefused):
+        session.external_order("unknown_order", "AAA", "BUY", 1, price, confirm=True)
+    assert not e.ctx.calls_of("place_order")
+
+
+def test_cancel_only_orders_recorded_in_this_scenario(tmp_path):
+    e = _env(tmp_path)
+    _after_close(e, D1)
+    session = _session(e, tmp_path)
+    row = session.external_order("unknown_order", "AAA", "BUY", 1, 50, confirm=True)
+    with pytest.raises(sa.AcceptanceRefused, match="本场景"):
+        session.cancel("partial_fill_then_cancel", row["data"]["broker_order_id"], confirm=True)
+    assert not e.ctx.calls_of("modify_order")
+
+
+def test_field_broker_history_is_recoverable_only_in_acceptance(tmp_path, monkeypatch):
+    from app.config import settings
+    from app.core.execution.run_permit import issue
+    from app.db.execution_store import ExecutionStore
+    from app.db.position_store import PositionStore
+    from app.core.execution.order_manager import OrderManager
+
+    monkeypatch.setattr(settings, "paper_aum", 10_000.0)
+    e = _env(tmp_path)
+    _after_close(e, D1)
+    evidence = tmp_path / sa.EVIDENCE_NAME
+    issue(e.es, mode="supervised", actor="tester", reason="验收", account=ACC, hours=8,
+          max_order_notional=200, now=e.clock())
+
+    def start(pid):
+        return sa.AcceptanceSession(e.gw, e.es, account=ACC, evidence_file=evidence, actor="tester",
+                                    now=e.clock, pid=pid, crash=lambda: (_ for _ in ()).throw(Crash()))
+
+    first = start(101)
+    with pytest.raises(Crash):
+        first.cycle("crash_recovery", "AAA", 0.01, confirm=True, crash_after_submit=True)
+    first.close()
+    assert e.ctx.calls_of("place_order")[0]["remark"].startswith("qtR")
+    second = start(102)
+    second.reconcile("crash_recovery")
+    second.cycle("crash_recovery", "AAA", 0.01, confirm=True)
+    assert _verdict(second, "crash_recovery")[0]
+    assert len(e.ctx.calls_of("place_order")) == 1
+    _next_open(e, D2, {"AAA": 50})
+    _after_close(e, D2)
+    second.reconcile("submit_and_fill")
+    second.kill_switch("kill_switch_flatten", True, "验收清仓", confirm=True)
+    assert e.ctx.calls_of("place_order")[-1]["remark"].startswith("qtF")
+    _next_open(e, D3, {"AAA": 50})
+    _after_close(e, D3)
+    second.maintain("kill_switch_flatten", confirm=True)
+    assert not e.gw.positions() and len(e.es.fills()) == 2
+    second.close()
+
+    url = f"sqlite:///{tmp_path / 'deployment.db'}"
+    production = ExecutionStore(db_url=url)
+    manager = OrderManager.from_settings(e.gw, production, position_store=PositionStore(url), clock=e.clock)
+    assert manager.reconcile().status == "baseline"
+    assert not production.orders() and not production.fills()

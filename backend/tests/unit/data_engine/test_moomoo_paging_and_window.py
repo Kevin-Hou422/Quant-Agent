@@ -379,3 +379,28 @@ class TestOpenDProbe:
         monkeypatch.setattr(bg, "opend_reachable", lambda h, p: True)
         assert MoomooProvider(host="10.1.2.3", port=4321)._open_quote_ctx() == "ctx"
         assert built == [("10.1.2.3", 4321)]
+
+
+def test_rate_limit_retries_same_page_and_throttles_pages(stub_sdk, no_sleep):
+    ctx = stub_sdk(_FakeCtx({"US.AAPL": [
+        (RET_OK, _kline("AAPL", DATES[:3]), "key2"),
+        (RET_ERROR, "获取历史K线频率太高，请求失败，每30秒最多60次。", None),
+        (RET_OK, _kline("AAPL", DATES[3:]), None),
+    ]}))
+    out = MoomooProvider().fetch(["AAPL"], "2024-01-01", "2024-01-31")
+    assert no_sleep == [0.55, 31]
+    assert ctx.calls[1] == ctx.calls[2] and ctx.calls[2]["page_req_key"] == "key2"
+    assert len(out["close"]) == len(DATES)
+
+
+@pytest.mark.parametrize("reason,delays", [("rate limit", [31]), ("no permission", [])])
+def test_failed_page_rejects_the_panel_before_ingest(stub_sdk, no_sleep, reason, delays):
+    ctx = stub_sdk(_FakeCtx({
+        "US.MSFT": [(RET_OK, _kline("MSFT", DATES), None)],
+        "US.AAPL": [(RET_OK, _kline("AAPL", DATES[:3]), "k"),
+                    (RET_ERROR, reason, None), (RET_ERROR, reason, None)],
+    }))
+    with pytest.raises(ValueError, match="AAPL"):
+        MoomooProvider(throttle_s=0).fetch(["MSFT", "AAPL"], "2024-01-01", "2024-01-31")
+    assert ctx.closed and no_sleep == delays
+    assert len(ctx.calls) == 3 + len(delays)

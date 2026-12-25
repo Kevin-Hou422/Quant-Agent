@@ -114,7 +114,7 @@ class MoomooProvider(DataProvider):
     host / port : OpenD 网关地址（默认 127.0.0.1:11111）。
     market      : 默认市场前缀（'US'）。
     autype      : 复权方式（'qfq' 前复权 | 'hfq' 后复权 | None 不复权）；默认前复权，与 yahoo auto_adjust 近似。
-    throttle_s  : 逐标的请求间隔秒（尊重历史K线频率限制）。
+    throttle_s  : 历史 K 线请求间隔秒，含同一标的的连续分页。
     max_count   : 单次分页最大条数。
     """
 
@@ -124,7 +124,7 @@ class MoomooProvider(DataProvider):
         port: int = 11111,
         market: str = _DEFAULT_MARKET,
         autype: Optional[str] = "qfq",
-        throttle_s: float = 0.4,
+        throttle_s: float = 0.55,
         max_count: int = 1000,
     ) -> None:
         self.host = host
@@ -201,6 +201,9 @@ class MoomooProvider(DataProvider):
             except Exception:  # pragma: no cover
                 pass
 
+        missing = sorted(set(tickers).difference(kline_by_ticker))
+        if missing:
+            raise ValueError(f"moomoo 返回空数据或缺少标的：{missing}，请核对权限、额度及日期窗口")
         dataset = assemble_panel(kline_by_ticker, tickers, fields)
         if not dataset or next(iter(dataset.values())).dropna(how="all").empty:
             raise ValueError(
@@ -236,17 +239,25 @@ class MoomooProvider(DataProvider):
             frames: List[pd.DataFrame] = []
             page_key = None
             while True:
-                ret, data, page_key = ctx.request_history_kline(
-                    code, start=start, end=end, ktype=ktype, autype=autype,
-                    max_count=self.max_count, page_req_key=page_key,
-                )
+                request = dict(start=start, end=end, ktype=ktype, autype=autype,
+                               max_count=self.max_count, page_req_key=page_key)
+                ret, data, page_key = ctx.request_history_kline(code, **request)
+                if ret != RET_OK and any(token in str(data).lower() for token in
+                                          ("频率太高", "频率过高", "too frequent", "rate limit", "too many requests")):
+                    # OpenD 返回的频率窗口为 30 秒。重试沿用请求时的分页键。
+                    logger.warning("[moomoo] %s 历史 K 线限频，等待 31 秒后重试本页", code)
+                    time.sleep(31)
+                    ret, data, page_key = ctx.request_history_kline(code, **request)
                 if ret != RET_OK:
+                    frames.clear()
                     logger.warning("[moomoo] %s 历史K线失败，跳过: %s", code, data)
                     break
                 if data is not None and len(data) > 0:
                     frames.append(data)
                 if not page_key:
                     break
+                if self.throttle_s:
+                    time.sleep(self.throttle_s)
             if frames:
                 out[tk] = pd.concat(frames, ignore_index=True)
             if self.throttle_s and i < len(tickers) - 1:

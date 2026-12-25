@@ -161,3 +161,26 @@ def test_a_legacy_pit_without_metadata_is_still_checked_for_scale(world):
     res = _run(SPLIT_DAY)
     assert res.mode == "incremental_rebased"
     assert pit.read_meta("px")["price_source"] == "moomoo"
+
+
+@pytest.mark.parametrize("mismatch", ["ticker", "date"])
+def test_rebase_mismatch_leaves_the_previous_vintage_retryable(world, monkeypatch, mismatch):
+    prov, pit, _ = world
+    prior = pd.Timestamp("2024-03-22")
+    assert _run(prior).accepted
+    before = pit.available_as_of("px")
+    panel = prov.panel
+
+    def incomplete(start, end):
+        data = panel(start, end)
+        if pd.Timestamp(start) <= DAYS[0]:
+            return {k: (v.drop(columns=["BBB"]) if mismatch == "ticker" else v.iloc[:-1])
+                    for k, v in data.items()}
+        return data
+
+    monkeypatch.setattr(prov, "panel", incomplete)
+    rejected = _run(SPLIT_DAY)
+    assert not rejected.accepted and rejected.reject_reason.startswith("rebase_failed")
+    assert pit.available_as_of("px") == before and pit.latest_timestamp("px") == prior
+    monkeypatch.setattr(prov, "panel", panel)
+    assert _run(SPLIT_DAY).accepted and pit.latest_timestamp("px") == SPLIT_DAY

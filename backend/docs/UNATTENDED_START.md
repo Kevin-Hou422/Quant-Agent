@@ -199,6 +199,15 @@ OpenD 行情服务 `server_ver=1010`，SDK `10.11.7108`。前复权日线覆盖 
 | 工程联调副本 | `final-rehearsal/preflight.json` 使用 `integration`、进程内 `moomoo_paper` 与真实 OpenD，21/21。内存调度器注册 9 项任务，保持停止。`readiness-supervised-plan.json` 的人工监督准备项阻塞数为 0 |
 | 验收证据 | `baseline/assessment.json` 按已批准合同核对基线，八场景待覆盖。`field/acceptance.db` 为独立空验收库。固定验收版本后按该版本重取首条快照、签发监督许可，现场记录单独存入 `field/simulate_acceptance.jsonl` |
 
+**现场准备复核（2026-12-25）**：基线 `681d225`，证据目录 `C:\QuantAgentEnv\preflight-20261225\field-681d225`。部署 #1 的 `admit`、`approve` 与当前规格一致。正式库订单、成交、执行快照及 Test 曝光各 0 条。
+
+| 项目 | 核对结果 |
+|---|---|
+| 账户与隔离 | 专用 SIMULATE 账户空仓、在途 0 张。`after/isolation.json` 记录验收对账的日损益落在独立执行库，部署副本摘要保持一致。`after/previews.json` 记录 AAPL、MSFT 整股预演 |
+| 摄取 | 从 12 月 22 日的 997 日面板增量摄取，复权重建后截至 12 月 24 日共 999 日，95 只股票最近 253 日收盘齐全，健康分 1.0。重复摄取返回 `no_new_bar`，文件摘要一致。见 `ingest-fixed/ingestion.json`、`ingest-fixed/warmup.json` |
+| 工程联调 | `rehearsal/result.json`、`rehearsal/preflight.json` 记录恢复副本按原哈希进入 `integration`，真实 OpenD 预检 21/21，休市巡检 `outside_session`，调度保持停止 |
+| 部署 | `readiness.json` 记录人工联调 No-Go，待固定验收提交及按阶段切换执行模式。部署维持 `approved`、`off`，八场景 0/8。正式库的首次摄取、运行许可与盘中取证按现场操作单办理 |
+
 ## 7. 运行保障（你）
 
 1. 备份：`python -m app.tasks.backup` 退出码 0，并生成 `last_backup.json`。
