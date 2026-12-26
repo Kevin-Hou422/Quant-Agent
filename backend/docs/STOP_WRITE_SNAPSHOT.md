@@ -21,6 +21,11 @@
 - 路径：`SCHEDULER_DB_URL`。
 - 内容是任务定义，可以重建，但会一并备份。
 
+**影子归档**
+
+- 主库同目录的 `shadow.sqlite`，包含试验协议、逐日排序、开盘标签和缺口。停写窗口同时停止影子调度与人工归档入口。
+- 将 `SHADOW_START_SESSION` 纳入配置留档。启用后恢复主库 `trial_runs`、`trial_ledger` 与影子文件，核对协议中的试验编号、首日行情摘要、9 个登记项、首末日及成熟样本数。
+
 **PIT**
 
 - 路径取 `PIT_STORE_DIR`。本次为 `%LOCALAPPDATA%\QuantAgent\pit_store`。
@@ -104,6 +109,8 @@ python tools\ops\recovery_drill.py --from-snapshot <BACKUP_DIR>\snap-… --work 
 - `databases.alphas.db` 下：`content_mismatches: []`、`invariant_mismatches: []`、`invariant_violations: []`。
 - `pit_mismatches: []`。
 
+**影子联合恢复（2026-12-26）**：使用部署恢复件的二次副本与 12 月 24 日独立行情。`proof6/evidence.json` 记录 9 项调度作业、1 个影子决策、6 个 PIT 文件及主库 9 项试验增量。四项核对和停写窗口均通过。证据根目录见[实验协议 §4](FORWARD_EXPERIMENT.md)。合成三日演练另覆盖首个成熟标签、登记中断、压缩包异常、标签删除和归档缺失。
+
 **部署快照验收（2026-12-10）**：启动脚本在 `backend` 下加载服务配置，主库、调度库和 PIT 根目录为 `%LOCALAPPDATA%\QuantAgent`。`-DataDir` 用于启动目录及日志。产品备份 `snap-20261210T100447Z` 含 `alphas.db`、`scheduler_jobs.db`、`pit_store.zip`。保留数 14，本次清理 0 份。备份与恢复期间调度保持停止。
 
 | 来源 | 隔离恢复核对 |
@@ -165,7 +172,7 @@ python tools\ops\recovery_drill.py --from-snapshot <BACKUP_DIR>\snap-… --work 
 | 范围 | 怎么证明 | 结论 |
 |---|---|---|
 | 主库内所有表（含执行、许可、熔断、证据、边界） | 同一个读事务（`VACUUM INTO`），或停写窗口逐字节副本 | 能证明 |
-| 主库 + 调度库 + PIT | 清单 `cross_item_consistent`：备份全过程各项已提交内容不变 | 停写窗口里能证明。调度在跑时如实为 false |
+| 主库 + 调度库 + PIT + 已登记影子库 | 清单 `cross_item_consistent`：备份全过程各项已提交内容不变 | 停写窗口里能证明。调度在跑时如实为 false |
 | 只读副本（2a）与产品备份（2b）是同一时间点 | 2a 的 `copy_sha256` 等于 2b 开始时 `quiet_window.before.main_db.sha256` | 两者都在同一停写窗口里时能证明，你可以对照这两个哈希 |
 | 告警事件文件、验收证据、`last_backup.json` | **不在产品备份里** | **待处理**：停写窗口里手工复制，并记下 `Get-FileHash`。无人值守许可绑定的是验收证据文件的 sha256，复制件要与许可里的一致 |
 | 券商端状态 | 只能在恢复后对账时核对 | 现场 |

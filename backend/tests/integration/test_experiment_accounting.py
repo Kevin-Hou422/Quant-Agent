@@ -104,6 +104,11 @@ def test_daily_pit_freeze_retry_and_settlement(tmp_path, monkeypatch):
         sc.checked_window(bad, tickers, NOW)
     pit = tmp_path / "input"
     out = tmp_path / "out"
+    def run(source, folder):
+        folder.mkdir(exist_ok=True)
+        main = folder / "ledger.db"
+        main.touch(exist_ok=True)
+        return sc.run(source, folder, main=main, start="2025-03-07")
     store = sc.PITStore(pit)
     store.append({k:v.loc[:"2025-03-07"] for k,v in data.items()}, NOW, name=sc.DATASET)
     store.append({k:v.tail(2) for k,v in data.items()}, END, name=sc.DATASET)
@@ -115,15 +120,15 @@ def test_daily_pit_freeze_retry_and_settlement(tmp_path, monkeypatch):
         def now(cls, tz=None):
             return cls.at
     monkeypatch.setattr(sc, "datetime", Clock)
-    assert sc.run(pit, out) == sc.run(pit, out) == "2025-03-07"
+    assert run(pit, out) == run(pit, out) == "2025-03-07"
     monkeypatch.setattr(input_identity, "code_version", lambda: "b12345678")
     with pytest.raises(ValueError, match="协议"):
-        sc.run(pit, out)
+        run(pit, out)
     monkeypatch.setattr(input_identity, "code_version", lambda: "a12345678")
     late = tmp_path / "missed"
-    sc.run(pit, late)
+    run(pit, late)
     Clock.at = END
-    assert sc.run(pit, out) == "2025-03-11"
+    assert run(pit, out) == "2025-03-11"
     archive = out / "shadow.sqlite"
     before = archive.read_bytes()
     summary = report(archive, "2025-03-11", END)
@@ -159,14 +164,14 @@ def test_daily_pit_freeze_retry_and_settlement(tmp_path, monkeypatch):
     Clock.at = datetime(2025, 3, 12, 21, tzinfo=timezone.utc)
     store.append({k:v.tail(1).set_axis([pd.Timestamp("2025-03-12")]) for k,v in data.items()},
                  Clock.at, name=sc.DATASET)
-    assert sc.run(pit, late) == sc.run(pit, late) == "2025-03-12"
+    assert run(pit, late) == run(pit, late) == "2025-03-12"
     missed = report(late/"shadow.sqlite", "2025-03-12", Clock.at)
     assert missed["due_without_label"] == ["2025-03-07"]
     assert missed["missing_decisions"] == ["2025-03-10", "2025-03-11"]
     with closing(sqlite3.connect(late/"shadow.sqlite")) as db:
         assert db.execute("SELECT kind FROM records WHERE day='2025-03-07' AND kind!='prediction'").fetchall() == [("gap",)]
     with pytest.raises(ValueError, match="摘要"):
-        sc.run(pit, out)
+        run(pit, out)
 
 
 def test_paired_report_full_month_with_holiday_early_close_and_tail(tmp_path):

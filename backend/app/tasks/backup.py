@@ -14,7 +14,7 @@ backup.py — 每日一致性快照备份（长期可行的数据安全方案）
    逐文件复制/云同步会产出损坏的副本（这正是"活库不能放在 OneDrive 里"的原因）。
 2. **快照后立即校验**：对副本跑 `PRAGMA integrity_check`，坏副本当场判失败，不静默留下坏备份。
 3. **快照是静态文件 → 放进云盘是安全的**（与活库不同）。
-4. **保留 N 份**：按时间倒序保留，旧的删除。
+4. **保留 N 份**：成功备份后按时间倒序清理。影子归档独立取快照，与主库试验记录联合核验。
 5. **清单**（2026-10-25 审计 R2）：快照目录里写 `manifest.json` —— 每一项的取得时刻、方式、源路径与快照文件哈希、
    逐表行数 / 主键 / 内容摘要与业务不变量（`app.tasks.snapshot_manifest`）。各项**逐个**取得，不在同一个事务里：
    每个库各自一致；跨库 / PIT 的一致只在取快照期间没有写入时成立。
@@ -81,6 +81,12 @@ def backup_health(backup_dir: Optional[str] = None, now: Optional[datetime] = No
         return False, f"最近一次备份（{rec['at']}）失败：{'; '.join(rec.get('errors') or [])}", True
     if now - at > BACKUP_MAX_AGE:
         return False, f"最近一次成功备份在 {rec['at']}，超过 {BACKUP_MAX_AGE} 没有新的备份", True
+    try:
+        from tools.research.shadow_registration import check_receipt
+        check_receipt(root, rec, getattr(settings, "shadow_start_session", ""), at)
+    except Exception as exc:
+        logger.error("[backup] 影子联合备份核对失败: %s", exc)
+        return False, f"影子联合备份核对失败：{exc}", True
     return True, f"最近一次备份 {rec['at']} 成功：{rec.get('snapshot_dir')}", True
 
 
@@ -159,6 +165,7 @@ def _committed_state(main_db: Optional[Path], sch_db: Optional[Path], pit: Optio
         return {"sha256": main["sha256"], "size": main["size"],
                 "wal": None if no_frames else {"sha256": wal["sha256"], "size": wal["size"]}}
     return {"main_db": db(main_db), "scheduler_db": db(sch_db),
+            "shadow": db(main_db.with_name("shadow.sqlite")) if main_db else None,
             "pit_store": _file_digests(pit) if pit is not None and pit.exists() else None}
 
 
@@ -167,7 +174,7 @@ def run_daily_backup(backup_dir: Optional[str] = None,
                      database_url: Optional[str] = None, scheduler_db_url: Optional[str] = None,
                      pit_store_dir: Optional[str] = None) -> BackupResult:
     """
-    每日快照：主库 + 调度库 + PIT 全量。放进 `backup_dir`（建议指向云盘同步目录——
+    每日快照：主库 + 调度库 + PIT 全量 + 已登记影子归档。放进 `backup_dir`（建议指向云盘同步目录——
     快照是静态文件，同步是安全的；活库则必须留在非同步盘）。
     任一环节失败都记进 errors 并让 ok=False（不静默"成功"）。
     database_url / scheduler_db_url / pit_store_dir：缺省取 settings（恢复演练用它们指向隔离的合成数据）。
@@ -176,7 +183,7 @@ def run_daily_backup(backup_dir: Optional[str] = None,
 
     root = Path(backup_dir or getattr(settings, "backup_dir", "") or "backups").expanduser()
     keep_n = int(keep if keep is not None else getattr(settings, "backup_keep_n", 14))
-    stamp = datetime.now(timezone.utc).strftime("snap-%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(timezone.utc).strftime("snap-%Y%m%dT%H%M%S%fZ")
     snap = root / stamp
     res = BackupResult(ok=True, snapshot_dir=str(snap))
     manifest: dict = {"snapshot": stamp, "started_at": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
@@ -222,12 +229,37 @@ def run_daily_backup(backup_dir: Optional[str] = None,
             n = snapshot_tree(pit, snap / "pit_store")
             res.items.append("pit_store.zip"); res.bytes_written += n
             from app.tasks.restore import _file_digests
-            manifest["items"]["pit_store.zip"] = {"source": str(pit), "captured_at": datetime.now(
+            from app.tasks.snapshot_manifest import file_state
+            manifest["items"]["pit_store.zip"] = {"sha256": file_state(snap / "pit_store.zip")["sha256"],
+                                                   "source": str(pit), "captured_at": datetime.now(
                 timezone.utc).isoformat(timespec="microseconds"), "files": _file_digests(pit)}
         except Exception as exc:
             res.ok = False; res.errors.append(f"pit: {exc}")
     else:
         logger.info("[backup] PIT 为空，跳过（尚未开始前向积累）")
+
+    # 4) 影子库独立于 PIT，使用 SQLite 快照，核对主库中的唯一登记。
+    if main_db and main_db.name in manifest["items"]:
+        try:
+            from tools.research.shadow_registration import ARCHIVE, has_trial, verify_pair
+            from app.core.data_engine import market_calendar as cal
+            archive = main_db.with_name(ARCHIVE)
+            frozen = snap / main_db.name
+            start = getattr(settings, "shadow_start_session", "")
+            if archive.is_file() or has_trial(frozen) or (
+                    start and str(cal.last_closed_session(datetime.now(timezone.utc)).date()) >= start):
+                if not archive.is_file() or archive.is_symlink():
+                    raise ValueError("缺少独立影子归档")
+                if not sch_db or sch_db.name not in res.items or "pit_store.zip" not in res.items:
+                    raise ValueError("影子联合备份需要调度库与 PIT")
+                res.bytes_written += snapshot_sqlite(archive, snap / ARCHIVE)
+                res.items.append(ARCHIVE)
+                manifest["items"][ARCHIVE] = _manifest_item(archive, snap / ARCHIVE)
+                manifest["shadow"] = verify_pair(frozen, snap / ARCHIVE)
+        except Exception as exc:
+            logger.error("[backup] 影子归档与主库联合校验失败: %s", exc)
+            res.ok = False
+            res.errors.append(f"shadow: {exc}")
 
     try:
         after = _committed_state(main_db, sch_db, pit)
@@ -254,7 +286,8 @@ def run_daily_backup(backup_dir: Optional[str] = None,
         except Exception as exc:
             logger.error("[backup] 清单写入失败: %s", exc)
             res.ok = False; res.errors.append(f"manifest: {exc}")
-    res.pruned = prune_snapshots(root, keep_n)
+    if res.ok:
+        res.pruned = prune_snapshots(root, keep_n)
     try:
         (root / LAST_BACKUP).write_text(json.dumps(
             {**res.to_dict(), "at": datetime.now(timezone.utc).isoformat(timespec="seconds")},

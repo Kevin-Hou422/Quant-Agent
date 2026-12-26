@@ -728,6 +728,8 @@ cloud-sync folder (a lesson learned the hard way — see `DEV_LESSONS.md` §Q).
 | `run_manifests` | reproducibility ledger |
 | `chat_sessions` / `chat_messages` | agent memory |
 
+**`shadow.sqlite`** — a separate archive beside the main SQLite database. Set `SHADOW_START_SESSION` to the first New York decision date to enable the scheduled observer. The first eligible run records nine hypotheses once in the main trial ledger. The random control remains separate. The [protocol](backend/docs/FORWARD_EXPERIMENT.md) covers delayed data, gap alerts, paired labels and joint recovery.
+
 **`backend/scheduler_jobs.db`** (`SCHEDULER_DB_URL`) — APScheduler jobstore.
 **`backend/pit_store/`** — point-in-time parquet vintages (gitignored).
 

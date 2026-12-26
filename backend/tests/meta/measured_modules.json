@@ -3,10 +3,10 @@
  "_selection_rule": "一个模块可能有多轮测量。取**同一点数下击杀数最高**的那轮 —— 本项目的工作流只往测试里加断言、不删，故固定点数下击杀率单调不减。不用文件 mtime：多模块批次会在单模块复测之后仍在写盘，mtime 会指错。",
  "_note_state_file_missing": "标了 state_file_missing 的模块：A 档确实测量过（台账有逐条存活分析），但当时的 progress 状态文件后来被清理，数字取自台账而非状态文件。重跑一次即可回到自动生成的口径。",
  "totals": {
-  "modules_with_mutants": 117,
-  "total_points": 3828,
+  "modules_with_mutants": 118,
+  "total_points": 3872,
   "total_survived": 172,
-  "total_killed": 3656
+  "total_killed": 3700
  },
  "modules": {
   "app/core/execution/golive.py": {
@@ -1371,8 +1371,8 @@
    ]
   },
   "app/tasks/backup.py": {
-   "points": 21,
-   "killed": 21,
+   "points": 35,
+   "killed": 35,
    "survived": 0,
    "kill_rate": 100.0,
    "tests": [
@@ -1383,9 +1383,10 @@
     "tests/integration/test_research_context_edges.py",
     "tests/integration/test_trial_ledger_edges.py",
     "tests/unit/tasks/test_backup.py",
-    "tests/unit/tasks/test_backup_failure_paths.py"
+    "tests/unit/tasks/test_backup_failure_paths.py",
+    "tests/integration/test_shadow_runtime.py"
    ],
-   "source": "D5 关键路径复核（证据 / 研究计数 / 恢复）：首轮按导入选路 + 存活点补测轮，按变异点取并集",
+   "source": "D5 关键路径复核（证据 / 研究计数 / 恢复）：首轮按导入选路 + 存活点补测轮，按变异点取并集 2026-12-26 影子实验调度与联合恢复，14 个新增点在隔离副本逐一检出。",
    "all_runs": [
     57.1,
     92.9,
@@ -1454,16 +1455,30 @@
     100.0
    ]
   },
+  "app/tasks/shadow.py": {
+   "points": 25,
+   "killed": 25,
+   "survived": 0,
+   "kill_rate": 100.0,
+   "tests": [
+    "tests/integration/test_shadow_runtime.py"
+   ],
+   "source": "2026-12-26 影子实验调度与联合恢复，25 个新增点在隔离副本逐一检出。",
+   "all_runs": [
+    100.0
+   ]
+  },
   "app/tasks/scheduler.py": {
-   "points": 32,
-   "killed": 32,
+   "points": 35,
+   "killed": 35,
    "survived": 0,
    "kill_rate": 100.0,
    "tests": [
     "tests/unit/tasks/test_scheduler_registration.py",
-    "tests/integration/test_host_sleep_and_catchup.py"
+    "tests/integration/test_host_sleep_and_catchup.py",
+    "tests/integration/test_shadow_runtime.py"
    ],
-   "source": "历史 20 点沿用 progress_c_rerun_2.json；2026-11-25 调度状态新增 9 点在隔离副本逐点复核，本次移除的 2 个旧计划点来自 2026-11-14 的补跑逻辑，原有测试记录未覆盖此范围。 2026-12-25 重启暂停、作业清单比对与异常关闭新增 3 点逐点检出。",
+   "source": "历史 20 点沿用 progress_c_rerun_2.json；2026-11-25 调度状态新增 9 点在隔离副本逐点复核，本次移除的 2 个旧计划点来自 2026-11-14 的补跑逻辑，原有测试记录未覆盖此范围。 2026-12-25 重启暂停、作业清单比对与异常关闭新增 3 点逐点检出。 2026-12-26 影子实验调度与联合恢复，3 个新增点在隔离副本逐一检出。",
    "all_runs": [
     5.0,
     70.0,
@@ -1806,8 +1821,8 @@
    ]
   },
   "app/tasks/restore.py": {
-   "points": 28,
-   "killed": 28,
+   "points": 30,
+   "killed": 30,
    "survived": 0,
    "kill_rate": 100.0,
    "tests": [
@@ -1816,9 +1831,10 @@
     "tests/integration/test_evidence_store_edges.py",
     "tests/integration/test_recovery_drill.py",
     "tests/integration/test_research_context_edges.py",
-    "tests/integration/test_trial_ledger_edges.py"
+    "tests/integration/test_trial_ledger_edges.py",
+    "tests/integration/test_shadow_runtime.py"
    ],
-   "source": "D5 关键路径复核（证据 / 研究计数 / 恢复）：首轮按导入选路 + 存活点补测轮，按变异点取并集",
+   "source": "D5 关键路径复核（证据 / 研究计数 / 恢复）：首轮按导入选路 + 存活点补测轮，按变异点取并集 2026-12-26 影子实验调度与联合恢复，2 个新增点在隔离副本逐一检出。",
    "all_runs": [
     78.6,
     100.0
@@ -1995,9 +2011,9 @@
  },
  "measurement_scope": {
   "_doc": "**已测量的 1980 个点是在旧变异器集合下枚举的。** 外部审计 2026-09-15 用四个微型探针证明那套算子有系统性缺口（`x >= .70` / `x / w` / `a+b` 各 0 个变异点，`a + b + c` 只变第一个加号）。算子补齐后同一份源码枚举出 2843 个点 —— 多出来的这些**从未测量**。写在这里是为了它不会被新数字盖过去。",
-  "measured_points": 3828,
+  "measured_points": 3872,
   "measured_under": "MUTATORS v1（13 个算子，每行每算子只取第一处匹配）",
-  "current_plan_points": 6223,
+  "current_plan_points": 6267,
   "current_plan_under": "MUTATORS v2（22 个算子，枚举每行的全部匹配位置）",
   "unmeasured_points": 2395,
   "newly_in_scope_modules": [
@@ -2057,8 +2073,8 @@
     "now_planned": 30
    },
    "app/tasks/scheduler.py": {
-    "measured": 32,
-    "now_planned": 65
+    "measured": 35,
+    "now_planned": 68
    },
    "app/core/benchmark.py": {
     "measured": 11,
@@ -2611,6 +2627,12 @@
    }
   ],
   "critical_path_review": [
+   {
+    "group": "2026-12-26 影子调度、登记与联合恢复",
+    "baseline": "fbce486",
+    "method": "MUTATORS v2 在隔离副本逐点替换，调度 3 点、影子作业 25 点、备份 14 点与恢复 2 点全部由 test_shadow_runtime.py 检出。各组变异前后原始测试均通过。",
+    "scope": "计划 6267 点，已测 3872 点，差额 2395 点。"
+   },
    {
     "group": "2026-12-25 持久调度库重启",
     "baseline": "d7091f8",

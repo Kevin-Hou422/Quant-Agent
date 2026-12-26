@@ -45,6 +45,9 @@ KINDS = {
     "daily_loss_baseline_unavailable": "上一交易日日亏基线不可用，等待核对",
     "record_write_failed":   "正式证据 / 每日记录 / 信号存档写入失败",
     "backup_failed":         "每日备份失败",
+    "shadow_failed":         "影子实验行情、登记或独立复核异常",
+    "shadow_decision_gap":   "影子实验决策漏记",
+    "shadow_label_gap":      "影子实验到期标签缺失",
     # 调度
     "scheduled_job_failed":  "调度任务抛错",
     "scheduled_job_missed":  "调度任务错过了执行时间",

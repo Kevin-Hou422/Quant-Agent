@@ -324,6 +324,8 @@ def run_preflight(
     try:
         ids = (jobs or _registered_jobs)()
         need = {"daily_trading", "daily_trading_retry"}
+        if getattr(settings, "shadow_start_session", ""):
+            need.update(("shadow_experiment", "daily_backup"))
         rep.add("scheduler_jobs", need <= set(ids),
                 f"按当前配置构建的调度器任务：{ids}" + ("" if need <= set(ids)
                                                    else f"（缺 {sorted(need - set(ids))}）"))

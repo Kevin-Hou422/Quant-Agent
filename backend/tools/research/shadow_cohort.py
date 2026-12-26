@@ -147,7 +147,8 @@ def checked_window(panel, tickers, now):
     return window, float(health.overall_score)
 
 
-def run(pit, folder):
+def run(pit, folder, *, main, start):
+    from tools.research.shadow_registration import has_trial, register, verify_trial
     from app.core.data_engine.dataset_registry import registry_spec
     now = datetime.now(timezone.utc)
     if json.loads((pit / DATASET / "meta.json").read_text("utf8")).get("price_source") != "moomoo":
@@ -165,8 +166,15 @@ def run(pit, folder):
     manifest = dict(version=VERSION, source="moomoo", tickers=tickers, arms=list(ARMS),
                     clock=clock_version(), code_version=identity.code_version,
                     implementation=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
-    folder.mkdir(exist_ok=True, parents=True)
-    with closing(sqlite3.connect(folder / "shadow.sqlite")) as db, db:
+    archive = folder / "shadow.sqlite"
+    if not main.is_file():
+        raise ValueError("登记需要已有的主库")
+    if (folder.resolve() != main.resolve().parent or archive.is_symlink()
+            or (archive.exists() and archive.samefile(main))):
+        raise ValueError("影子归档须为主库同目录的独立文件")
+    if (not archive.is_file() or not archive.stat().st_size) and has_trial(main):
+        raise ValueError("主库已有试验记录，影子归档缺失，请恢复联合快照")
+    with closing(sqlite3.connect(archive)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS records(kind TEXT, day TEXT, body TEXT, sha TEXT, PRIMARY KEY(kind,day))")
         db.execute("BEGIN IMMEDIATE")
         rows = {}
@@ -175,11 +183,24 @@ def run(pit, folder):
             if digest(item) != sha:
                 raise ValueError("归档摘要异常")
             rows[kind, day] = item
-        manifest["first_decision"] = rows.get(("manifest", VERSION), {}).get("first_decision", pred["decision"])
+        manifest["first_decision"] = start
         if not rows:
+            # 标记与首次决策同事务提交。清空记录的已用库与首次提交中断分开处理。
+            if db.execute("PRAGMA user_version").fetchone()[0] != 0:
+                raise ValueError("已启用的影子归档记录缺失，请恢复联合快照")
+            if start != pred["decision"]:
+                raise ValueError("影子首日与计划起点不同，请核查归档和起点")
+            # 主库先登记。提交归档前中断，原时段重试沿用同一主键。
+            manifest["first_input"] = pred["checked_input"]
+            manifest["trial"] = register(main, manifest)
+            db.execute("PRAGMA user_version = 1")
             save(db, "manifest", VERSION, manifest)
-        if rows and rows.get(("manifest", VERSION)) != manifest:
-            raise ValueError("协议已变更，请分开登记")
+        else:
+            manifest["first_input"] = rows.get(("prediction", start), {}).get("checked_input")
+            manifest["trial"] = rows.get(("manifest", VERSION), {}).get("trial")
+            if rows.get(("manifest", VERSION)) != manifest or ("prediction", start) not in rows:
+                raise ValueError("协议已变更或首日缺失，请核查登记")
+            verify_trial(main, manifest)
         day = pred["decision"]
         pred["code_version"] = identity.code_version
         prior = sorted(d for k, d in rows if k == "prediction")
@@ -196,7 +217,7 @@ def run(pit, folder):
         elif rows["prediction", day]["checked_input"] != pred["checked_input"]:
             raise ValueError("当日数据已修订，原信号保留")
     # 成熟标签单独提交，历史缺价留待复核，新决策独立归档。
-    with closing(sqlite3.connect(folder / "shadow.sqlite")) as db:
+    with closing(sqlite3.connect(archive)) as db:
         for (kind, d), frozen in rows.items():
             if kind != "prediction" or ("outcome", d) in rows or ("gap", d) in rows or frozen["exit"] > day:
                 continue
@@ -216,5 +237,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pit", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--ledger", required=True, type=Path, help="试验登记主库")
+    parser.add_argument("--start", required=True, help="冻结首个决策日 YYYY-MM-DD")
     args = parser.parse_args()
-    print(run(args.pit, args.out))
+    if args.out.resolve() != args.ledger.resolve().parent:
+        parser.error("影子库与试验登记主库须在同一独立数据目录，纳入产品备份")
+    print(run(args.pit, args.out, main=args.ledger, start=args.start))

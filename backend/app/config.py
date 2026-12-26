@@ -102,6 +102,7 @@ class Settings(BaseSettings):
     # ── Paper Trading 每日管线（Task 7.1/7.3）─────────────────────────────
     # 默认关闭：设 ENABLE_PAPER_TRADING=true 后，调度器会注册每日摄取+交易循环任务
     enable_paper_trading: bool = False
+    shadow_start_session: str = ""  # 填入纽约交易日后注册独立影子观察，默认关闭
     paper_dataset: str = "us_tech_large"
     paper_start:   str = "2020-01-01"
     paper_end:     str = "2024-01-01"

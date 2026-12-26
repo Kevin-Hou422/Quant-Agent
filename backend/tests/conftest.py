@@ -69,6 +69,8 @@ def _hermetic_run_flags(tmp_path_factory):
     settings.enable_scheduler     = False
     settings.enable_paper_trading = False
     settings.enable_discovery     = False
+    # 影子调度用例显式注入起点，隔离部署登记日期和真实 PIT 归档。
+    settings.shadow_start_session = ""
     # Phase 12：部署 .env 可能设 EXECUTION_MODE=moomoo_paper（真实下纸交易单）。
     # 测试一律关掉；需要执行层的用例自己注入假券商并显式打开（§H）。
     settings.execution_mode       = "off"

@@ -210,6 +210,20 @@ def test_missing_scheduled_jobs_are_blocking(tmp_path):
     assert not c.ok and "daily_trading_retry" in c.detail
 
 
+def test_shadow_start_with_observer_and_backup(tmp_path):
+    _, _, _, _, run = _env(tmp_path, jobs=[*JOBS, "shadow_experiment"], shadow_start_session="2025-03-07")
+    assert _by_name(run())["scheduler_jobs"].ok
+
+
+@pytest.mark.parametrize("missing", ["daily_backup", "shadow_experiment"])
+def test_shadow_start_requires_observer_and_backup(tmp_path, missing):
+    jobs = [job for job in [*JOBS, "shadow_experiment"] if job != missing]
+    _, _, _, _, run = _env(tmp_path, jobs=jobs, shadow_start_session="2025-03-07")
+    result = _by_name(run())["scheduler_jobs"]
+    assert not result.ok
+    assert missing in result.detail and result.blocking
+
+
 def test_scheduler_build_failure_is_blocking(tmp_path):
     def boom():
         raise RuntimeError("jobstore locked")

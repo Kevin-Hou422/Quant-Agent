@@ -443,7 +443,17 @@ def create_scheduler(
     from apscheduler.triggers.cron import CronTrigger
 
     url = db_url or "sqlite:///scheduler_jobs.db"
-    sched = BackgroundScheduler(
+    from apscheduler.schedulers.base import STATE_STOPPED
+
+    class DeploymentScheduler(BackgroundScheduler):
+        def _process_jobs(self):
+            # APScheduler 3 的关闭唤醒仍会进入本方法。此时执行器已释放，
+            # 扫描过期任务会推进调度库时间戳，甚至触发错误的提交尝试。
+            if self.state == STATE_STOPPED:
+                return None
+            return super()._process_jobs()
+
+    sched = DeploymentScheduler(
         jobstores    = {"default": SQLAlchemyJobStore(url=url)},
         job_defaults = {
             "coalesce":           True,     # 多次错过合并为一次
@@ -536,6 +546,15 @@ def create_scheduler(
         logger.warning("[scheduler] 注册 nightly_discovery 失败: %s", exc)
         raise
 
+    # 影子实验独立轮询已落盘的 PIT。时刻与交易、补跑及备份错开。
+    if settings.shadow_start_session:
+        from app.tasks.shadow import configuration, shadow_experiment_job
+        configuration(settings)
+        sched.add_job(shadow_experiment_job,
+                      trigger=CronTrigger(minute="7,17,27,37,47,57", timezone=timezone),
+                      id="shadow_experiment", name="影子实验冻结与结算", replace_existing=True,
+                      max_instances=1, coalesce=True, misfire_grace_time=300)
+
     # 每日一致性快照备份（前向数据不可再生 —— 丢了买不回来）
     try:
         from app.config import settings
@@ -565,7 +584,7 @@ def start_scheduler(db_url: Optional[str] = None, timezone: str = "UTC"):
     try:
         optional = {"daily_trading", "daily_trading_retry", "daily_trading_catchup",
                     "monthly_cost_calibration", "nightly_discovery", "daily_backup",
-                    "intraday_watchdog"}
+                    "intraday_watchdog", "shadow_experiment"}
         stale = {job.id for job in candidate.get_jobs()} - expected
         for job_id in stale & optional:
             candidate.remove_job(job_id)
