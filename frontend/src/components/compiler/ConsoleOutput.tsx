@@ -96,19 +96,19 @@ export default function ConsoleOutput() {
     <div className="h-full flex flex-col border-t border-slate-800 bg-slate-950">
       <div className="flex items-center px-3 py-1.5 border-b border-slate-800 shrink-0">
         <span className={`text-xs font-mono font-semibold ${statusColor[status] ?? 'text-slate-500'}`}>
-          ▶ Console [{status.toUpperCase()}]
+          运行日志 · {({ idle:'就绪', backtesting:'回测中', optimizing:'优化中', walkforward:'前推中', error:'异常', done:'完成' } as Record<string,string>)[status] ?? status}
         </span>
         <button
           onClick={clearLogs}
           className="ml-auto text-xs text-slate-600 hover:text-slate-400 transition-colors"
         >
-          clear
+          清空
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 py-2 font-mono text-xs space-y-0.5">
         {consoleLogs.length === 0 ? (
-          <span className="text-slate-700">Waiting for execution…</span>
+          <span className="text-slate-700">等待运行…</span>
         ) : (
           consoleLogs.map((l, i) => (
             <LogLine key={i} line={l} actions={getActions(l)} />

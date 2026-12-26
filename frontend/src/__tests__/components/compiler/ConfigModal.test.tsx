@@ -22,22 +22,22 @@ describe('ConfigModal - rendering', () => {
 
   it('renders the modal title', () => {
     render(<ConfigModal onClose={onClose} />)
-    expect(screen.getByText('Simulation Config')).toBeInTheDocument()
+    expect(screen.getByText('回测参数')).toBeInTheDocument()
   })
 
   it('renders Execution Delay slider', () => {
     render(<ConfigModal onClose={onClose} />)
-    expect(screen.getByText('Execution Delay (days)')).toBeInTheDocument()
+    expect(screen.getByText('额外延迟（天）')).toBeInTheDocument()
   })
 
-  it('renders Decay Window slider', () => {
+  it('renders 衰减窗口 slider', () => {
     render(<ConfigModal onClose={onClose} />)
-    expect(screen.getByText('Decay Window')).toBeInTheDocument()
+    expect(screen.getByText('衰减窗口')).toBeInTheDocument()
   })
 
-  it('renders Portfolio Mode select', () => {
+  it('renders 组合模式 select', () => {
     render(<ConfigModal onClose={onClose} />)
-    expect(screen.getByText('Portfolio Mode')).toBeInTheDocument()
+    expect(screen.getByText('组合模式')).toBeInTheDocument()
   })
 
   it('renders the active dataset name', () => {
@@ -61,7 +61,7 @@ describe('ConfigModal - interactions', () => {
 
   it('calls onClose and sets view to DATASET when Change clicked', () => {
     render(<ConfigModal onClose={onClose} />)
-    const changeBtn = screen.getByText('Change')
+    const changeBtn = screen.getByText('切换')
     fireEvent.click(changeBtn)
     expect(onClose).toHaveBeenCalled()
     expect(useWorkspaceStore.getState().activeView).toBe('DATASET')

@@ -1,73 +1,14 @@
-# React + TypeScript + Vite
+# Quant Agent 工作台
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+使用 Node.js 和项目锁文件。在 `frontend` 目录运行 `npm ci`、`npm run dev`，后端启动与本机访问范围见[部署说明](../backend/OPERATIONS.md)。
 
-Currently, two official plugins are available:
+| 页面 | 主要内容 |
+|---|---|
+| 实验总览 | 当前策略、规格摘要、资金、历史研究门、调度与执行状态 |
+| 策略与执行 | 审批、风险、订单与账户核对。模拟切片变动与费用齐全的正式净收益分列 |
+| 因子监控、因子库 | 生命周期、研究指标、策略候选 |
+| 数据管理、因子编辑、研究助手 | 行情、表达式、研究任务及会话 |
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+研究口径见[首轮前向实验](../backend/docs/FORWARD_EXPERIMENT.md)。总览在页面可见时每 30 秒刷新一次，切回页面时主动读取。请求超过 15 秒清空旧值并提示检查本机服务。在途委托来自本地执行库。审批按完整规格核对，首页摘要用于定位。图表按需载入。
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+提交前运行 `npm test` 与 `npm run build`。桌面与窄屏分别核对首页、策略审批、错误状态及空数据展示。预览使用隔离后端，部署库按[现场操作单](../backend/docs/OPEND_FIELD_ACCEPTANCE.md)接入。

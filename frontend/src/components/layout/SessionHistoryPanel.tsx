@@ -78,10 +78,10 @@ function SessionItem({
               className="flex-1 min-w-0 text-[11px] bg-slate-700 border border-emerald-500/60
                          rounded px-1.5 py-0.5 text-slate-200 outline-none"
             />
-            <button onClick={commitRename} title="Save" className="text-emerald-400 hover:text-emerald-300 shrink-0">
+            <button onClick={commitRename} title="保存" className="text-emerald-400 hover:text-emerald-300 shrink-0">
               <Check size={11} />
             </button>
-            <button onClick={cancelRename} title="Cancel" className="text-slate-500 hover:text-slate-300 shrink-0">
+            <button onClick={cancelRename} title="取消" className="text-slate-500 hover:text-slate-300 shrink-0">
               <X size={11} />
             </button>
           </div>
@@ -103,14 +103,14 @@ function SessionItem({
         >
           <button
             onClick={() => setEditing(true)}
-            title="Rename"
+            title="重命名"
             className="p-1 text-slate-600 hover:text-slate-300 rounded transition-colors"
           >
             <Pencil size={10} />
           </button>
           <button
             onClick={onDelete}
-            title="Delete"
+            title="删除"
             className="p-1 text-slate-600 hover:text-rose-400 rounded transition-colors"
           >
             <Trash2 size={10} />
@@ -144,7 +144,7 @@ export default function SessionHistoryPanel() {
           "
         >
           <Plus size={12} strokeWidth={2.5} />
-          New Chat
+          新建对话
         </button>
       </div>
 
@@ -152,7 +152,7 @@ export default function SessionHistoryPanel() {
       <div className="flex-1 overflow-y-auto">
         {sessions.length === 0 ? (
           <p className="px-3 py-5 text-[11px] text-slate-600 text-center leading-relaxed">
-            No sessions yet.<br />Click "New Chat" to start.
+            暂无对话记录。<br />点击上方按钮开始研究。
           </p>
         ) : (
           sessions.map((s) => (

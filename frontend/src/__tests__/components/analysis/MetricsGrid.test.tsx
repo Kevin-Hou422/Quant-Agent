@@ -41,7 +41,7 @@ describe('MetricsGrid - no result', () => {
 
   it('shows no results placeholder when simulationResult is null', () => {
     render(<MetricsGrid />)
-    expect(screen.getByText(/No results yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/暂无回测结果/i)).toBeInTheDocument()
   })
 })
 
@@ -54,9 +54,9 @@ describe('MetricsGrid - with result', () => {
     act(() => useWorkspaceStore.getState().setSimulationResult(null))
   })
 
-  it('renders Sharpe Ratio label', () => {
+  it('renders 夏普比率 label', () => {
     render(<MetricsGrid />)
-    expect(screen.getByText('Sharpe Ratio')).toBeInTheDocument()
+    expect(screen.getByText('夏普比率')).toBeInTheDocument()
   })
 
   it('renders IS Sharpe value', () => {
@@ -64,14 +64,14 @@ describe('MetricsGrid - with result', () => {
     expect(screen.getByText('1.500')).toBeInTheDocument()
   })
 
-  it('renders Annualized Return label', () => {
+  it('renders 年化收益 label', () => {
     render(<MetricsGrid />)
-    expect(screen.getByText('Annualized Return')).toBeInTheDocument()
+    expect(screen.getByText('年化收益')).toBeInTheDocument()
   })
 
-  it('renders Max Drawdown label', () => {
+  it('renders 最大回撤 label', () => {
     render(<MetricsGrid />)
-    expect(screen.getByText('Max Drawdown')).toBeInTheDocument()
+    expect(screen.getByText('最大回撤')).toBeInTheDocument()
   })
 
   it('renders IC-IR label', () => {
@@ -79,29 +79,44 @@ describe('MetricsGrid - with result', () => {
     expect(screen.getByText('IC-IR')).toBeInTheDocument()
   })
 
-  it('shows OverfitBadge with Healthy for low score', () => {
+  it('shows OverfitBadge with 低过拟合风险 for low score', () => {
     render(<MetricsGrid />)
-    expect(screen.getByText('Healthy')).toBeInTheDocument()
+    expect(screen.getByText('低过拟合风险')).toBeInTheDocument()
   })
 
-  it('shows IC Decay section when ic_decay is present', () => {
+  it('shows IC 衰减 section when ic_decay is present', () => {
     render(<MetricsGrid />)
-    expect(screen.getByText('IC Decay')).toBeInTheDocument()
+    expect(screen.getByText('IC 衰减')).toBeInTheDocument()
     expect(screen.getByText('t1')).toBeInTheDocument()
   })
 })
 
 describe('MetricsGrid - overfit scenario', () => {
-  it('shows Overfit! badge when overfitting_score is high', () => {
+  it('shows 高过拟合风险 badge when overfitting_score is high', () => {
     act(() => useWorkspaceStore.getState().setSimulationResult({
       ...MOCK_RESULT,
       overfitting_score: 0.8,
       is_overfit: true,
     }))
     render(<MetricsGrid />)
-    expect(screen.getByText(/Overfit!/i)).toBeInTheDocument()
+    expect(screen.getByText(/高过拟合风险/i)).toBeInTheDocument()
     act(() => useWorkspaceStore.getState().setSimulationResult(null))
   })
 })
 
 // Fix: add afterEach at describe scope - already handled inline above
+
+
+it('preserves the source of a fallback DSR and never substitutes a healthy risk score', () => {
+  act(() => useWorkspaceStore.getState().setSimulationResult({
+    ...MOCK_RESULT,
+    overfitting_score: Number.NaN,
+    is_metrics: { ...MOCK_RESULT.is_metrics, deflated_sharpe: 0.41 },
+    oos_metrics: { ...MOCK_RESULT.oos_metrics, sharpe_ratio: Number.NaN },
+  }))
+  render(<MetricsGrid />)
+  expect(screen.getByText(/样本内折减夏普概率/)).toBeInTheDocument()
+  expect(screen.getByText('过拟合评分缺失')).toBeInTheDocument()
+  expect(screen.queryByText(/NaN/)).toBeNull()
+  act(() => useWorkspaceStore.getState().setSimulationResult(null))
+})

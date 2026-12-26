@@ -27,7 +27,7 @@ _IDX = pd.bdate_range("2025-03-03", periods=2)
 _D = "2025-03-04"
 
 
-def _rec(close: pd.DataFrame, *, forward_run=None, result=None, now="2025-03-04 22:30"):
+def _rec(close: pd.DataFrame, *, forward_run=None, result=None, positions=None, now="2025-03-04 22:30"):
     from types import SimpleNamespace
 
     from app.db.forward_record import build_daily_record
@@ -35,7 +35,7 @@ def _rec(close: pd.DataFrame, *, forward_run=None, result=None, now="2025-03-04 
     r.update(result or {})
     return build_daily_record(r, strategy_id=1, spec_hash="h", decision_date=_D,
                               now=pd.Timestamp(now, tz="UTC"), dataset={"close": close},
-                              paper_history=[SimpleNamespace(date=_D, net_ret=0.01, cost_bps=1.0, equity=1.01)],
+                              paper_positions=positions, paper_history=[SimpleNamespace(date=_D, net_ret=0.01, cost_bps=1.0, equity=1.01)],
                               forward_run=forward_run, strategy_status="paper_running")
 
 
@@ -143,7 +143,7 @@ class TestEqualWeightUniverseBenchmark:
     def test_a_low_exposure_difference_is_not_called_alpha(self):
         close = pd.DataFrame({"A": [100.0, 102.0], "B": [50.0, 51.0]}, index=_IDX)     # 基准 +2%
         rec = _rec(close, forward_run=_run(["A", "B"]),
-                   result={"execution_target": {"A": 0.15, "B": 0.15}})               # 只有 30% 净敞口
+                   positions={"A": 0.15, "B": 0.15}, result={"execution_target": {"A": 0.8}})               # 只有 30% 净敞口
         ex = rec["excess_return"]
         assert ex["paper_vs_full_benchmark"] == pytest.approx(0.01 - 0.02)
         assert ex["paper_exposure_matched"] == pytest.approx(0.01 - 0.30 * 0.02)
@@ -211,3 +211,9 @@ class TestMissingPriceRecovery:
         d = self._days(close, ["A", "GONE"])[0]
         assert d["return"] == pytest.approx(0.05) and d["missing"] == ["GONE"]
 
+
+@pytest.mark.parametrize("positions,expected", [({}, .01), ({"A": None}, None), (None, None)])
+def test_paper_empty_and_unknown_exposure_are_distinct(positions, expected):
+    close = pd.DataFrame({"A": [100., 102.]}, index=_IDX)
+    rec = _rec(close, positions=positions, result={"execution_target": {"A": .9}})
+    assert rec["excess_return"]["paper_exposure_matched"] == expected

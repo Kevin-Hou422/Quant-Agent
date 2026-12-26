@@ -14,7 +14,7 @@ describe('正式前向结算', () => {
         { decision_date: '2025-03-03', outcome_date: '2025-03-04', status: 'original',
           broker_return: 0, pending_revision_ids: [], missing: [] },
         { decision_date: '2025-03-04', outcome_date: '2025-03-05', status: 'incomplete',
-          broker_return: null, pending_revision_ids: [], missing: ['costs.broker_fees'] },
+          broker_return: null, observed_slice_change: -0.001, pending_revision_ids: [], missing: ['costs.broker_fees'] },
         { decision_date: '2025-03-05', outcome_date: '2025-03-06', status: 'pending_review',
           broker_return: null, pending_revision_ids: [41], missing: [] },
       ],
@@ -24,6 +24,7 @@ describe('正式前向结算', () => {
     expect(apiFetchForwardPerformance).toHaveBeenCalledWith(9)
     expect(rows[0]).toHaveTextContent('修订待复核 · 券商净收益 — · 修订 #41')
     expect(rows[1]).toHaveTextContent('资料未齐 · 券商净收益 — · 待核对 券商费用')
+    expect(rows[1]).toHaveTextContent('切片净值变动 -0.10%（观察值，费用待核）')
     expect(rows[2]).toHaveTextContent('原始结果 · 券商净收益 0.00%')
   })
 

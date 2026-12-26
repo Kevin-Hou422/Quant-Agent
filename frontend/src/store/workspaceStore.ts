@@ -22,7 +22,7 @@ const DEFAULT_CONFIG: SimulationConfig = {
 }
 
 function makeDefaultTab(): EditorTab {
-  return { id: genId(), label: 'New Alpha', dsl: DEFAULT_DSL, isModified: false }
+  return { id: genId(), label: '新因子', dsl: DEFAULT_DSL, isModified: false }
 }
 
 // ── localStorage helpers ──────────────────────────────────────────────────────
@@ -115,7 +115,7 @@ interface WorkspaceState {
 const _defaultTab = makeDefaultTab()
 
 export const useWorkspaceStore = create<WorkspaceState>((set) => ({
-  activeView: 'COMPILER',
+  activeView: 'OVERVIEW',
   prevView:   'COMPILER',
   setActiveView: (v) => set((s) => ({
     activeView: v,

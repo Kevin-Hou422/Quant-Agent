@@ -8,7 +8,7 @@ const labels: Record<string, string> = {
 }
 const missing: Record<string, string> = {
   'costs.broker_fees': '券商费用', 'net_return.broker': '券商收益',
-  invalid_performance_fields: '业绩字段',
+  invalid_performance_fields: '业绩字段', 'return_basis.session': '收益区间',
 }
 
 export default function ForwardPerformance({ sid }: { sid: number }) {
@@ -29,6 +29,8 @@ export default function ForwardPerformance({ sid }: { sid: number }) {
           {' · 券商净收益 '}{typeof d.broker_return === 'number' && Number.isFinite(d.broker_return)
             ? (100 * d.broker_return).toFixed(2) + '%' : '—'}
           {d.missing.length > 0 && ' · 待核对 ' + d.missing.map(k => missing[k] ?? k).join('、')}
+          {d.status === 'incomplete' && typeof d.observed_slice_change === 'number' && Number.isFinite(d.observed_slice_change) &&
+            <span className="text-amber-300"> · 切片净值变动 {(100*d.observed_slice_change).toFixed(2)}%（观察值，费用待核）</span>}
           {d.pending_revision_ids.length > 0 && ' · 修订 #' + d.pending_revision_ids.join('、#')}
         </li>)}</ul>)}
   </section>

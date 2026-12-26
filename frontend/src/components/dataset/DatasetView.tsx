@@ -20,11 +20,14 @@ const PROVIDER_LABELS: Record<string, string> = {
   ccxt_binance:  'Binance (CCXT)',
 }
 
+const industry: Record<string,string> = {
+  Broad:'综合', Technology:'科技', Financials:'金融', Healthcare:'医疗健康', Energy:'能源', CryptoMajor:'主流加密资产',
+}
 const REGION_LABELS: Record<string, string> = {
-  US:       'US Equities',
-  China:    'China A-shares',
-  HongKong: 'Hong Kong',
-  Global:   'Crypto',
+  US:       '美股',
+  China:    'A 股',
+  HongKong: '港股',
+  Global:   '加密资产',
 }
 
 // ── Health badge ─────────────────────────────────────────────────────────────
@@ -34,7 +37,7 @@ function HealthBadge({ health, loading }: { health: DatasetHealth | null; loadin
     return (
       <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
         <Loader2 size={10} className="animate-spin" />
-        Checking data quality…
+        检查数据质量…
       </div>
     )
   }
@@ -48,27 +51,27 @@ function HealthBadge({ health, loading }: { health: DatasetHealth | null; loadin
   const Icon    = isGood ? ShieldCheck : isWarn ? ShieldAlert : ShieldX
   const color   = isGood ? 'text-emerald-400' : isWarn ? 'text-amber-400' : 'text-rose-400'
   const bgColor = isGood ? 'bg-emerald-900/30 border-emerald-800/60' : isWarn ? 'bg-amber-900/30 border-amber-800/60' : 'bg-rose-900/30 border-rose-800/60'
-  const label   = isGood ? 'Healthy' : isWarn ? 'Acceptable' : 'Low Quality'
+  const label   = isGood ? '良好' : isWarn ? '可用' : '待检查'
 
   return (
     <div className={`flex flex-col gap-2 p-3 rounded-lg border ${bgColor}`}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Icon size={14} className={color} />
-          <span className={`text-xs font-semibold ${color}`}>Data Quality: {label}</span>
+          <span className={`text-xs font-semibold ${color}`}>数据质量 · {label}</span>
         </div>
         <span className={`text-sm font-mono font-bold ${color}`}>{pct}%</span>
       </div>
       <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[10px] text-slate-500">
-        <span>{health.n_tickers} tickers × {health.n_dates.toLocaleString()} dates</span>
+        <span>{health.n_tickers} 个标的 × {health.n_dates.toLocaleString()} 日</span>
         <span className={health.n_gaps > 0 ? 'text-amber-500' : ''}>
-          {health.n_gaps} price gap{health.n_gaps !== 1 ? 's' : ''}
+          {health.n_gaps} 处价格缺口
         </span>
         <span className={health.n_spikes > 0 ? 'text-amber-500' : ''}>
-          {health.n_spikes} spike{health.n_spikes !== 1 ? 's' : ''} detected
+          {health.n_spikes} 处异常波动
         </span>
         <span className={health.mean_nan_pct > 0.02 ? 'text-amber-500' : ''}>
-          NaN: {(health.mean_nan_pct * 100).toFixed(1)}% avg
+          平均缺失率 {(health.mean_nan_pct * 100).toFixed(1)}%
         </span>
       </div>
       {health.notes.length > 0 && (
@@ -121,11 +124,11 @@ function DatasetCard({
             </span>
             {isActive && (
               <span className="flex items-center gap-1 text-[9px] font-semibold text-emerald-400 bg-emerald-900/40 border border-emerald-800/60 rounded px-1.5 py-0.5 shrink-0">
-                <Check size={8} /> ACTIVE
+                <Check size={8} /> 已选
               </span>
             )}
           </div>
-          <p className="text-[11px] text-slate-500 mt-0.5">{ds.industry}</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">{industry[ds.industry] ?? ds.industry}</p>
         </div>
         <span className={`text-[9px] font-medium border rounded px-1.5 py-0.5 shrink-0 ${regionCls}`}>
           {REGION_LABELS[ds.region] ?? ds.region}
@@ -135,11 +138,11 @@ function DatasetCard({
       <div className="flex items-center gap-3 text-[10px] text-slate-500">
         <span className="flex items-center gap-1">
           <Hash size={9} />
-          {ds.n_assets} assets
+          {ds.n_assets} 个标的
         </span>
         <span className="flex items-center gap-1">
           <Calendar size={9} />
-          from {ds.start}
+          始于 {ds.start}
         </span>
       </div>
     </button>
@@ -180,7 +183,7 @@ function DatasetDetail({
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-100">{ds.name}</h2>
-            <p className="text-sm text-slate-500 mt-0.5">{ds.industry}</p>
+            <p className="text-sm text-slate-500 mt-0.5">{industry[ds.industry] ?? ds.industry}</p>
           </div>
           <span className={`text-xs font-medium border rounded-md px-2.5 py-1 ${regionCls}`}>
             {REGION_LABELS[ds.region] ?? ds.region}
@@ -195,11 +198,11 @@ function DatasetDetail({
           </div>
           <div className="flex items-center gap-1.5">
             <Building2 size={12} className="text-slate-600" />
-            <span>{ds.n_assets} tickers</span>
+            <span>{ds.n_assets} 个标的</span>
           </div>
           <div className="flex items-center gap-1.5">
             <Calendar size={12} className="text-slate-600" />
-            <span>Data available from {ds.start}</span>
+            <span>数据起点 {ds.start}</span>
           </div>
         </div>
       </div>
@@ -207,11 +210,11 @@ function DatasetDetail({
       {/* Date range config */}
       <div className="px-6 py-4 border-b border-slate-800 bg-slate-900/50 shrink-0">
         <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-3">
-          Backtest Date Range
+          回测日期范围
         </p>
         <div className="flex items-center gap-3">
           <div className="flex-1">
-            <label className="text-[10px] text-slate-600 block mb-1">Start</label>
+            <label className="text-[10px] text-slate-600 block mb-1">开始</label>
             <input
               type="date"
               value={startDate}
@@ -224,7 +227,7 @@ function DatasetDetail({
           </div>
           <ChevronRight size={14} className="text-slate-600 mt-4 shrink-0" />
           <div className="flex-1">
-            <label className="text-[10px] text-slate-600 block mb-1">End</label>
+            <label className="text-[10px] text-slate-600 block mb-1">结束</label>
             <input
               type="date"
               value={endDate}
@@ -251,12 +254,12 @@ function DatasetDetail({
           {isActive ? (
             <>
               <Check size={14} />
-              Active dataset
+              已选数据集
             </>
           ) : (
             <>
               <Database size={14} />
-              Use this dataset
+              使用此数据集
             </>
           )}
         </button>
@@ -266,7 +269,7 @@ function DatasetDetail({
       <div className="px-6 py-4 border-b border-slate-800 shrink-0">
         <div className="flex items-center justify-between mb-2">
           <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-            Data Quality
+            数据质量
           </p>
           <button
             onClick={onCheckHealth}
@@ -274,13 +277,13 @@ function DatasetDetail({
             className="flex items-center gap-1 text-[10px] text-slate-500 hover:text-slate-300 transition-colors disabled:opacity-40"
           >
             <RefreshCw size={10} className={healthLoading ? 'animate-spin' : ''} />
-            {health ? 'Re-check' : 'Check now'}
+            {health ? '重新检查' : '立即检查'}
           </button>
         </div>
         <HealthBadge health={health} loading={healthLoading} />
         {!health && !healthLoading && (
           <p className="text-[10px] text-slate-700 mt-1">
-            Loads dataset and runs gap/spike/NaN analysis.
+            检查行情缺口、异常波动和缺失值。
           </p>
         )}
       </div>
@@ -291,7 +294,7 @@ function DatasetDetail({
       {/* Universe list */}
       <div className="flex-1 overflow-y-auto px-6 py-4">
         <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-3">
-          Universe ({ds.universe.length} tickers)
+          股票池（{ds.universe.length} 个标的）
         </p>
         <div className="flex flex-wrap gap-1.5">
           {ds.universe.map((t) => (
@@ -309,7 +312,7 @@ function EmptyDetail() {
   return (
     <div className="flex flex-col items-center justify-center h-full text-center gap-3 text-slate-700">
       <Database size={40} className="opacity-30" />
-      <p className="text-sm">Select a dataset to view details</p>
+      <p className="text-sm">选择左侧数据集查看详情</p>
     </div>
   )
 }
@@ -375,7 +378,7 @@ export default function DatasetView() {
     const key = REGION_LABELS[ds.region] ?? ds.region
     ;(grouped[key] ??= []).push(ds)
   }
-  const regionOrder = ['US Equities', 'China A-shares', 'Hong Kong', 'Crypto']
+  const regionOrder = ['美股', 'A 股', '港股', '加密资产']
 
   return (
     <div className="h-full flex flex-col bg-slate-950 overflow-hidden">
@@ -384,19 +387,19 @@ export default function DatasetView() {
         <button
           onClick={() => setActiveView(prevView)}
           className="text-slate-500 hover:text-slate-300 transition-colors"
-          title="Back"
+          title="返回"
         >
           <ArrowLeft size={15} />
         </button>
         <Database size={15} className="text-emerald-400" />
-        <span className="text-sm font-semibold text-slate-200">Dataset Registry</span>
+        <span className="text-sm font-semibold text-slate-200">数据管理</span>
         <span className="ml-1 text-xs text-slate-600">
-          {datasets.length > 0 ? `${datasets.length} datasets` : ''}
+          {datasets.length > 0 ? `${datasets.length} 个数据集` : ''}
         </span>
 
         {/* Active badge */}
         <div className="ml-auto flex items-center gap-2">
-          <span className="text-[10px] text-slate-600">Active:</span>
+          <span className="text-[10px] text-slate-600">编辑器当前选择</span>
           <span className="text-[11px] font-mono font-semibold text-emerald-400 bg-emerald-900/30 border border-emerald-800/50 rounded px-2 py-0.5">
             {simConfig.dataset}
           </span>
@@ -406,7 +409,7 @@ export default function DatasetView() {
             onClick={handleRefresh}
             disabled={loading}
             className="ml-2 text-slate-600 hover:text-slate-400 transition-colors disabled:opacity-40"
-            title="Refresh"
+            title="刷新"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </button>
@@ -421,7 +424,7 @@ export default function DatasetView() {
           {loading && datasets.length === 0 ? (
             <div className="flex items-center justify-center h-32 text-slate-600 text-sm gap-2">
               <RefreshCw size={14} className="animate-spin" />
-              Loading datasets…
+              正在加载数据集…
             </div>
           ) : (
             regionOrder

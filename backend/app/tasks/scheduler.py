@@ -469,6 +469,7 @@ def create_scheduler(
                           max_instances=1, coalesce=True, misfire_grace_time=30)
     except Exception as exc:
         logger.error("[scheduler] 注册盘中巡检失败: %s", exc)
+        raise
     # replace_existing=True：重启时以代码定义为准，避免 jobstore 中的旧定义漂移
     sched.add_job(
         daily_monitor_job,
@@ -518,6 +519,7 @@ def create_scheduler(
             )
     except Exception as exc:
         logger.warning("[scheduler] 注册 paper trading 任务失败: %s", exc)
+        raise
 
     # Phase 9.2：自主因子发现（默认关闭，ENABLE_DISCOVERY=true 时注册）
     try:
@@ -532,6 +534,7 @@ def create_scheduler(
             )
     except Exception as exc:
         logger.warning("[scheduler] 注册 nightly_discovery 失败: %s", exc)
+        raise
 
     # 每日一致性快照备份（前向数据不可再生 —— 丢了买不回来）
     try:
@@ -546,6 +549,7 @@ def create_scheduler(
             )
     except Exception as exc:
         logger.warning("[scheduler] 注册 daily_backup 失败: %s", exc)
+        raise
     return sched
 
 
@@ -554,8 +558,25 @@ def start_scheduler(db_url: Optional[str] = None, timezone: str = "UTC"):
     global _scheduler
     if _scheduler is not None and _scheduler.running:
         return _scheduler
-    _scheduler = create_scheduler(db_url=db_url, timezone=timezone)
-    _scheduler.start()
+    candidate = create_scheduler(db_url=db_url, timezone=timezone)
+    expected = {job.id for job in candidate.get_jobs()}
+    # 持久库会保留上次启用的任务。先暂停分发，清理已关闭的任务，再核对实际任务集。
+    candidate.start(paused=True)
+    try:
+        optional = {"daily_trading", "daily_trading_retry", "daily_trading_catchup",
+                    "monthly_cost_calibration", "nightly_discovery", "daily_backup",
+                    "intraday_watchdog"}
+        stale = {job.id for job in candidate.get_jobs()} - expected
+        for job_id in stale & optional:
+            candidate.remove_job(job_id)
+        actual = {job.id for job in candidate.get_jobs()}
+        if actual != expected:
+            raise RuntimeError(f"持久调度库任务与配置有差异: {sorted(actual ^ expected)}")
+        candidate.resume()
+    except Exception:
+        candidate.shutdown(wait=False)
+        raise
+    _scheduler = candidate
     from app.core.host_power import KeepAwake, SuspendWatch
     awake = KeepAwake().start()
     _host_guards[:] = [awake, SuspendWatch(_on_host_suspended).start()]

@@ -1,177 +1,50 @@
-import { MessageSquare, Code2, BookOpen, Play, Zap, Database, Activity, Layers } from 'lucide-react'
+import { MessageSquare, Code2, BookOpen, Play, Zap, Database, Activity, Layers, LayoutGrid, ChartNoAxesCombined } from 'lucide-react'
 import { useWorkspaceStore } from '../../store/workspaceStore'
 import { useQuantWorkspace } from '../../hooks/useQuantWorkspace'
+import type { ActiveView } from '../../types'
 
-function NavBtn({
-  icon: Icon,
-  label,
-  active,
-  onClick,
-}: {
-  icon:    React.ElementType
-  label:   string
-  active?: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      onClick={onClick}
-      title={label}
-      className={`
-        flex flex-col items-center justify-center gap-1 w-full py-3 text-xs
-        transition-colors duration-100
-        ${active
-          ? 'text-emerald-400 bg-slate-800 border-r-2 border-emerald-500'
-          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border-r-2 border-transparent'}
-      `}
-    >
-      <Icon size={18} strokeWidth={1.5} />
-      <span className="text-[9px] leading-none font-medium">{label}</span>
-    </button>
-  )
-}
+const links = [
+  ['OVERVIEW', '实验总览', LayoutGrid],
+  ['PORTFOLIO', '策略与执行', Layers],
+  ['DASHBOARD', '因子监控', Activity],
+  ['DATASET', '数据管理', Database],
+  ['COMPILER', '因子编辑', Code2],
+  ['LEDGER', '因子库', BookOpen],
+  ['CHAT', '研究助手', MessageSquare],
+] as const
 
 export default function GlobalSidebar() {
-  const {
-    activeView, setActiveView,
-    ledgerOpen, toggleLedger, setLedgerOpen,
-    status, simConfig,
-  } = useWorkspaceStore()
+  const { activeView, setActiveView, ledgerOpen, setLedgerOpen, status, simConfig } = useWorkspaceStore()
   const { runBacktest, runOptimize } = useQuantWorkspace()
-
-  const isRunning   = status === 'backtesting' || status === 'optimizing' || status === 'walkforward'
-  const inChat      = activeView === 'CHAT'
-  const inCompiler  = activeView === 'COMPILER'
-  const inDataset   = activeView === 'DATASET'
-  const inDashboard = activeView === 'DASHBOARD'
-  const inPortfolio = activeView === 'PORTFOLIO'
-
-  // Chat button: toggle between CHAT ↔ COMPILER
-  const handleChat = () => {
-    if (inChat) {
-      setActiveView('COMPILER')
-    } else {
-      setActiveView('CHAT')
-      setLedgerOpen(false)
-    }
+  const running = ['backtesting','optimizing','walkforward'].includes(status)
+  function open(view: ActiveView | 'LEDGER') {
+    setActiveView(view === 'LEDGER' ? 'COMPILER' : view)
+    setLedgerOpen(view === 'LEDGER')
   }
-
-  // Compiler button: always go to COMPILER
-  const handleCompiler = () => {
-    setActiveView('COMPILER')
-  }
-
-  // Ledger button: if in CHAT → switch to COMPILER + open ledger
-  //                if in COMPILER → toggle ledger
-  const handleLedger = () => {
-    if (inChat) {
-      setActiveView('COMPILER')
-      setLedgerOpen(true)
-    } else {
-      toggleLedger()
-    }
-  }
-
-  // Dataset button: toggle DATASET view
-  const handleDataset = () => {
-    if (inDataset) {
-      setActiveView('COMPILER')
-    } else {
-      setActiveView('DATASET')
-    }
-  }
-
-  return (
-    <aside className="w-full h-full flex flex-col bg-slate-900 border-r border-slate-700">
-      {/* Logo */}
-      <div className="flex items-center justify-center h-14 border-b border-slate-800 shrink-0">
-        <span className="text-base font-bold text-emerald-400 tracking-tight select-none">QA</span>
-      </div>
-
-      {/* Nav buttons */}
-      <nav className="flex flex-col flex-1 pt-1">
-        <NavBtn
-          icon={MessageSquare}
-          label="Chat"
-          active={inChat}
-          onClick={handleChat}
-        />
-        <NavBtn
-          icon={Code2}
-          label="Compiler"
-          active={inCompiler && !ledgerOpen}
-          onClick={handleCompiler}
-        />
-        <NavBtn
-          icon={BookOpen}
-          label="Ledger"
-          active={inCompiler && ledgerOpen}
-          onClick={handleLedger}
-        />
-        <NavBtn
-          icon={Database}
-          label="Data"
-          active={inDataset}
-          onClick={handleDataset}
-        />
-        <NavBtn
-          icon={Activity}
-          label="Live"
-          active={inDashboard}
-          onClick={() => setActiveView(inDashboard ? 'COMPILER' : 'DASHBOARD')}
-        />
-        <NavBtn
-          icon={Layers}
-          label="Portf"
-          active={inPortfolio}
-          onClick={() => setActiveView(inPortfolio ? 'COMPILER' : 'PORTFOLIO')}
-        />
-      </nav>
-
-      {/* Active dataset indicator */}
-      <div
-        className="px-2 py-2 border-t border-slate-800 cursor-pointer hover:bg-slate-800/60 transition-colors"
-        onClick={handleDataset}
-        title={`Dataset: ${simConfig.dataset}`}
-      >
-        <div className="text-[9px] text-slate-600 uppercase tracking-wider mb-1">Dataset</div>
-        <div className="text-[10px] font-mono text-emerald-500 truncate leading-tight">
-          {simConfig.dataset}
-        </div>
-        <div className="text-[9px] text-slate-600 truncate">
-          {simConfig.start_date.slice(0, 4)}–{simConfig.end_date.slice(0, 4)}
-        </div>
-      </div>
-
-      {/* Action buttons — only shown in COMPILER mode */}
-      {inCompiler && (
-        <div className="flex flex-col gap-2 px-2 pb-4 pt-3 border-t border-slate-800 shrink-0">
-          <button
-            onClick={runOptimize}
-            disabled={isRunning}
-            title="AI Optimize"
-            className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-violet-800/60 hover:bg-violet-700 disabled:opacity-40 text-violet-300 text-[9px] font-medium transition-colors"
-          >
-            <Zap size={14} strokeWidth={1.5} />
-            AI Opt
-          </button>
-          <button
-            onClick={runBacktest}
-            disabled={isRunning}
-            title="Run Backtest"
-            className={`
-              flex flex-col items-center justify-center gap-1 py-2 rounded-md text-[9px] font-medium transition-colors
-              ${isRunning
-                ? 'bg-amber-800/60 text-amber-300 animate-pulse'
-                : 'bg-emerald-700 hover:bg-emerald-600 text-white'}
-              disabled:opacity-40
-            `}
-          >
-            <Play size={14} strokeWidth={1.5} />
-            {isRunning ? '…' : 'Run'}
-          </button>
-        </div>
-      )}
-    </aside>
-  )
+  return <aside className="flex flex-col h-full overflow-y-auto bg-slate-900 border-r border-slate-800">
+    <div className="brand flex items-center gap-2 mx-auto my-6 font-semibold text-lg">
+      <ChartNoAxesCombined className="text-emerald-300" size={28}/><span>Quant Agent</span>
+    </div>
+    <nav aria-label="主导航" className="flex flex-col p-2 gap-1">
+      {links.map(([view,label,Icon])=>{
+        const selected = (activeView === 'COMPILER' && ledgerOpen ? 'LEDGER' : activeView) === view
+        return <button key={view} title={label} aria-current={selected?'page':undefined} onClick={()=>open(view)}
+          className={'flex items-center gap-3 px-4 py-2 text-[15px] transition-colors ' +
+           (selected?'text-emerald-300 bg-emerald-400/10':'text-slate-400 hover:bg-slate-800')}>
+          <Icon size={19}/>{label}
+        </button>
+      })}
+    </nav>
+    <div className="flex-1"/>
+    {activeView === 'COMPILER' && <div className="grid gap-2 p-2">
+      <button title="智能优化" disabled={running} onClick={runOptimize} className="flex flex-wrap gap-1 justify-center items-center rounded-lg bg-slate-800 py-2 text-sm disabled:opacity-50"><Zap size={15}/>智能优化</button>
+      <button title="运行回测" disabled={running} onClick={runBacktest} className="flex flex-wrap gap-1 justify-center items-center rounded-lg bg-emerald-700 py-2 text-sm disabled:opacity-50"><Play size={15}/>运行回测</button>
+    </div>}
+    <footer className="border-t border-slate-800 p-4 text-sm text-slate-500">
+      <button onClick={()=>open('DATASET')} className="text-left w-full">编辑器数据集
+        <span className="block truncate font-mono text-emerald-300 mt-1" title={simConfig.dataset}>{simConfig.dataset}</span>
+        {simConfig.start_date.slice(0,4)} – {simConfig.end_date.slice(0,4)}
+      </button>
+    </footer>
+  </aside>
 }

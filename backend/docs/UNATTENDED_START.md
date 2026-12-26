@@ -208,6 +208,16 @@ OpenD 行情服务 `server_ver=1010`，SDK `10.11.7108`。前复权日线覆盖 
 | 工程联调 | `rehearsal/result.json`、`rehearsal/preflight.json` 记录恢复副本按原哈希进入 `integration`，真实 OpenD 预检 21/21，休市巡检 `outside_session`，调度保持停止 |
 | 部署 | `readiness.json` 记录人工联调 No-Go，待固定验收提交及按阶段切换执行模式。部署维持 `approved`、`off`，八场景 0/8。正式库的首次摄取、运行许可与盘中取证按现场操作单办理 |
 
+**正式起点前的复核（2026-12-25）**
+
+基线 `d7091f8` 的 [CI #88](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/51797911803) 三项通过。切片核算、调度重启和影子研究工具按后续固定提交重新验收。
+
+- [ ] 固定验收版本，使用部署调度库副本验证重启。记录配置对应任务、实际任务与下次执行时间，核对巡检周期及交易补跑边界。
+- [ ] 核对账户切片、可信峰值、实持敞口、相邻决策与收益区间。分列 `observed_slice_change`、模型费用、券商费用和净收益。详见[实验协议 §2–3](FORWARD_EXPERIMENT.md)。
+- [ ] 影子组独立 PIT 预演健康分 1.0。固定协议，登记试验族与起点，复核正式 PIT 健康、决策截止与独立归档。验证日常触发、缺口告警、标签成熟及恢复。主策略保持原审批规格。
+
+- [ ] 使用 `shadow_report` 核对首日归档与 T+2 开盘标签，记录应有决策日、漏记、到期缺项、待成熟和各组共同样本数。2026-12-26 已完成 22 日合成窗口复核，记录见[逐日配对复核](FORWARD_EXPERIMENT.md)。
+
 ## 7. 运行保障（你）
 
 1. 备份：`python -m app.tasks.backup` 退出码 0，并生成 `last_backup.json`。

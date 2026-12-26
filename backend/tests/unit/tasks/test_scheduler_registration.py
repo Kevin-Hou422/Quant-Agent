@@ -433,3 +433,62 @@ class TestJobVerdictLogging:
     def test_nothing_is_logged_when_execution_is_off(self, monkeypatch, caplog):
         out = {"ingest_accepted": True, "portfolio": {"execution": {"mode": "off"}}}
         assert self._run(monkeypatch, caplog, "off", out) == []
+
+
+def test_restart_retires_disabled_jobs_before_dispatch(jobs_db, all_jobs_on, monkeypatch):
+    from apscheduler.schedulers.background import BackgroundScheduler
+    from apscheduler.schedulers.base import STATE_PAUSED, STATE_RUNNING
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "intraday_watchdog_enabled", True)
+    first = create_scheduler(db_url=jobs_db)
+    first.start(paused=True)
+    assert len(first.get_jobs()) == 9
+    first.shutdown()
+    for name in ("enable_paper_trading", "enable_discovery", "enable_backup", "intraday_watchdog_enabled"):
+        monkeypatch.setattr(settings, name, False)
+    native = BackgroundScheduler.resume
+    states = []
+
+    def checked_resume(sched):
+        states.append((sched.state, {job.id for job in sched.get_jobs()}))
+        native(sched)
+
+    monkeypatch.setattr(BackgroundScheduler, "resume", checked_resume)
+    current = start_scheduler(db_url=jobs_db)
+    assert states == [(STATE_PAUSED, {"alerts_retry", "daily_monitor"})]
+    assert current.state == STATE_RUNNING
+
+
+def test_restart_quarantines_unrecognized_job(jobs_db, monkeypatch):
+    from apscheduler.schedulers.background import BackgroundScheduler
+    calls = []
+    native = BackgroundScheduler.shutdown
+
+    def shutdown(self, **kwargs):
+        calls.append(kwargs)
+        native(self, **kwargs)
+    first = create_scheduler(db_url=jobs_db)
+    first.add_job(sched_mod.alerts_retry_job, "interval", days=1, id="foreign")
+    first.start(paused=True)
+    first.shutdown()
+    monkeypatch.setattr(BackgroundScheduler, "shutdown", shutdown)
+    with pytest.raises(RuntimeError, match="foreign"):
+        start_scheduler(db_url=jobs_db)
+    assert sched_mod._scheduler is None
+    assert calls == [{"wait": False}]
+
+
+def test_registration_error_blocks_start(jobs_db, all_jobs_on, monkeypatch):
+    from apscheduler.schedulers.background import BackgroundScheduler
+    native = BackgroundScheduler.add_job
+
+    def register(self, *args, **kwargs):
+        if kwargs.get("id") == "daily_trading_retry":
+            raise RuntimeError("missing retry")
+        return native(self, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundScheduler, "add_job", register)
+    with pytest.raises(RuntimeError, match="missing retry"):
+        start_scheduler(db_url=jobs_db)
+    assert sched_mod._scheduler is None

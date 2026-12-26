@@ -178,6 +178,10 @@ class PositionStore:
             row = s.scalars(stmt).first()
             return row
 
+    def positions_on(self, alpha_id: int, day) -> Dict[str, Optional[float]]:
+        """指定交易日收盘后的真实模拟权重，空仓返回空字典。"""
+        return self._positions_on(alpha_id, _to_date(day))
+
     def latest_positions(self, alpha_id: int) -> Dict[str, Optional[float]]:
         """返回该 alpha 最近一日的持仓权重 dict（无则空）。"""
         last = self.last_pnl_date(alpha_id)
@@ -220,7 +224,7 @@ class PositionStore:
             ).first()
             return row.equity if row else 1.0
 
-    def pnl_history(self, alpha_id: int, limit: int = 500) -> List[PaperDailyPnL]:
+    def pnl_history(self, alpha_id: int, limit: Optional[int] = 500) -> List[PaperDailyPnL]:
         with self._Session() as s:
             rows = list(s.scalars(
                 select(PaperDailyPnL).where(PaperDailyPnL.alpha_id == alpha_id)

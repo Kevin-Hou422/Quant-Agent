@@ -34,7 +34,7 @@ from typing import Dict, List, Optional
 
 from sqlalchemy import (
     Column, Date, DateTime, Float, Integer, String, Text, UniqueConstraint,
-    create_engine, select,
+    create_engine, func, select,
 )
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
@@ -437,6 +437,13 @@ class ExecutionStore:
                 .where(ExecSnapshot.status.in_(TRUSTED_SNAPSHOT),
                        ExecSnapshot.market_date < market_date)
                 .order_by(ExecSnapshot.market_date.desc(), ExecSnapshot.id.desc()).limit(1)).first()
+
+    def trusted_peak_assets(self, through_id: int, market_date) -> Optional[float]:
+        """当前快照及以前的可信资产峰值，独立于控制台的最近快照分页。"""
+        with self._Session() as s:
+            return s.scalar(select(func.max(ExecSnapshot.total_assets)).where(
+                ExecSnapshot.status.in_(TRUSTED_SNAPSHOT),
+                ExecSnapshot.id <= through_id, ExecSnapshot.market_date <= market_date))
 
     def snapshots(self, limit: int = 30) -> List[ExecSnapshot]:
         with self._Session() as s:

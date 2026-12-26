@@ -6,8 +6,8 @@ import { act } from '@testing-library/react'
 import { useWorkspaceStore } from '../../../store/workspaceStore'
 
 describe('WorkspaceStore - activeView', () => {
-  it('default activeView is COMPILER', () => {
-    expect(useWorkspaceStore.getState().activeView).toBe('COMPILER')
+  it('default activeView is OVERVIEW', () => {
+    expect(useWorkspaceStore.getState().activeView).toBe('OVERVIEW')
   })
 
   it('setActiveView updates activeView', () => {

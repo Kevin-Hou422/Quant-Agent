@@ -37,6 +37,7 @@ export const RUNNING_STATES = ['integration', 'paper_running', 'verified_active'
 
 const GATE_LABEL: Record<string, string> = {
   frozen_spec: '冻结规格', procedure_oos: '流程滚动前推', fundamentals_quality: '基本面质量',
+  fundamentals_policy: '基本面规则', research_boundary: '研究边界',
 }
 
 function num(v: unknown, d = 3): string {
@@ -46,7 +47,7 @@ function num(v: unknown, d = 3): string {
 function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
     <div className="flex flex-col">
-      <span className="text-[9px] uppercase tracking-wider text-slate-500">{label}</span>
+      <span className="text-[9px] tracking-wider text-slate-500">{label}</span>
       <span className={`text-[12px] font-mono ${tone ?? 'text-slate-200'}`}>{value}</span>
     </div>
   )
@@ -91,8 +92,8 @@ export function StrategyCard({ cfg, onDecision, busy }: {
   return (
     <li className="border border-slate-800 rounded-lg bg-slate-900/40">
       {/* header */}
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-800">
-        <button onClick={() => setOpen(o => !o)} className="text-slate-500 hover:text-slate-300">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-slate-800">
+        <button aria-label="策略详情" aria-expanded={open} onClick={() => setOpen(o => !o)} className="text-slate-500 hover:text-slate-300">
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </button>
         <Layers size={13} className="text-violet-400" />
@@ -139,7 +140,7 @@ export function StrategyCard({ cfg, onDecision, busy }: {
         <div className="px-3 py-2 text-[11px] space-y-1 bg-orange-950/20 text-amber-200">
           <p>实验准入 · 仅限本策略 SIMULATE · 候选 #{scope.factor_id} · {scope.factor_gate.dsl}</p>
           <p>因子严格门{scope.factor_gate.passed ? '通过' : '未通过'} · 有效折 {scope.factor_gate.valid_folds}/{scope.factor_gate.n_folds} · {scope.factor_gate.reasons.join('；')}</p>
-          <p className="break-all font-mono">spec_hash <span className="select-all">{specHash}</span></p>
+          <p className="break-all font-mono">规格摘要 <span className="select-all">{specHash}</span></p>
           <details>
             <summary className="cursor-pointer">核对执行规格、预登记条件与研究原始结果</summary>
             <pre className="text-slate-300 whitespace-pre-wrap break-all">{JSON.stringify({
@@ -151,18 +152,26 @@ export function StrategyCard({ cfg, onDecision, busy }: {
       )}
       {/* key stats row */}
       <div className="grid grid-cols-4 gap-3 px-3 py-2 border-b border-slate-800/60">
-        <Stat label="Sharpe" value={num(v['sharpe'])} />
-        <Stat label="DSR" value={num(v['deflated_sharpe'])} tone={Number(v['deflated_sharpe']) > 0.9 ? 'text-emerald-300' : 'text-slate-200'} />
-        <Stat label="夏普 t" value={num(v['t_stat'], 2)} tone={Number(v['t_stat']) >= 3 ? 'text-emerald-300' : 'text-slate-200'} />
-        <Stat label={typeof v.pbo_method === 'string' ? `PBO（${v.pbo_method}）` : 'PBO'} value={v['pbo'] == null ? 'NA' : num(v['pbo'], 2)} tone={Number(v['pbo']) > 0.5 ? 'text-rose-300' : 'text-slate-200'} />
+        <Stat label="冻结规格 · 夏普" value={num(v['sharpe'])} />
+        <Stat label="冻结规格 · 折减夏普概率" value={num(v['deflated_sharpe'])} tone={Number(v['deflated_sharpe']) > 0.9 ? 'text-emerald-300' : 'text-slate-200'} />
+        <Stat label="冻结规格 · 夏普 t" value={num(v['t_stat'], 2)} tone={Number(v['t_stat']) >= 3 ? 'text-emerald-300' : 'text-slate-200'} />
+        <Stat label={v.pbo_method === "single_factor" ? "过拟合概率（单因子）" : typeof v.pbo_method === 'string' ? `PBO（${v.pbo_method}）` : 'PBO'} value={v['pbo'] == null ? '—' : num(v['pbo'], 2)} tone={Number(v['pbo']) > 0.5 ? 'text-rose-300' : 'text-slate-200'} />
       </div>
 
+      {(v.procedure_oos as {evaluated?: boolean} | undefined)?.evaluated === true && (
+        <div className="grid grid-cols-4 gap-3 px-3 py-2 border-b border-slate-800/60">
+          <Stat label="滚动样本外 · 夏普" value={num((v.procedure_oos as GateResult & {sharpe?: number}).sharpe)} />
+          <Stat label="滚动样本外 · 折减夏普概率" value={num((v.procedure_oos as {deflated_sharpe?: number}).deflated_sharpe)} />
+          <Stat label="滚动样本外 · 夏普 t" value={num((v.procedure_oos as {t_stat?: number}).t_stat, 2)} />
+          <Stat label="样本外评分日" value={num((v.procedure_oos as {scored_days?:number}).scored_days, 0)} />
+        </div>
+      )}
       {open && (
         <div className="px-3 py-2 space-y-3">
           {['paper_running', 'verified_active', 'retired'].includes(cfg.status) && <ForwardPerformance key={cfg.id} sid={cfg.id} />}
           {/* composition */}
           <div>
-            <div className="text-[10px] uppercase tracking-wider text-slate-500 mb-1">成分 + 配额（combo 权重）</div>
+            <div className="text-[10px] uppercase tracking-wider text-slate-500 mb-1">因子及组合权重</div>
             <div className="space-y-1">
               {Object.entries(weights).map(([f, w]) => (
                 <div key={f} className="flex items-center gap-2">
@@ -181,8 +190,8 @@ export function StrategyCard({ cfg, onDecision, busy }: {
           <div className="grid grid-cols-3 gap-3">
             <Stat label="单票削(次)" value={String(r['n_name_clipped'] ?? '—')} />
             <Stat label="行业缩(次)" value={String(r['n_sector_scaled'] ?? '—')} />
-            <Stat label="gross缩(日)" value={String(r['n_gross_scaled'] ?? '—')} />
-            <Stat label="vol 缩放" value={num(r['vol_scalar'], 3)} />
+            <Stat label="总敞口缩放（日）" value={String(r['n_gross_scaled'] ?? '—')} />
+            <Stat label="波动率缩放" value={num(r['vol_scalar'], 3)} />
             <Stat label="年化换手" value={num(cfg.turnover_ann, 2)} />
             <Stat label="无交易带" value={num(cfg.no_trade_band, 4)} />
           </div>
@@ -266,7 +275,7 @@ function TabBar({ tab, setTab }: { tab: PMTab; setTab: (t: PMTab) => void }) {
   return (
     <div className="flex items-center gap-1 px-4 border-b border-slate-800 bg-slate-950 shrink-0">
       {item('configs', '策略配置')}
-      {item('reality', '交易现实')}
+      {item('reality', '交易条件')}
       {item('execution', '执行监控')}
     </div>
   )
@@ -350,7 +359,7 @@ export default function PortfolioView() {
 
   const active = useMemo(() => others.filter(c => RUNNING_STATES.includes(c.status)), [others])
 
-  // FE-TR / FE-12：交易现实、执行监控作为并列标签页（不再加顶层导航）
+  // FE-TR / FE-12：交易条件、执行监控作为并列标签页（不再加顶层导航）
   if (tab === 'reality' || tab === 'execution') {
     return (
       <div className="h-full flex flex-col bg-slate-950">
@@ -367,7 +376,7 @@ export default function PortfolioView() {
       <TabBar tab={tab} setTab={setTab} />
       <div className="p-4">
       {/* header */}
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex flex-wrap items-center gap-3 mb-4">
         <Layers size={18} className="text-violet-400" />
         <h1 className="text-sm font-bold text-slate-100">组合策略配置</h1>
         <span className="text-[11px] text-slate-500">常规提案取自 PAPER 因子池，实验草案经本地复核后进入待审批队列</span>

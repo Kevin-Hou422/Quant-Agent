@@ -450,6 +450,8 @@ the gap to the simulated close fill is exactly what the fidelity report measures
 > Real forward operation requires the OpenD gateway to stay online each trading day; no forward
 > track record has been accumulated yet (see [§16](#16-status--roadmap)).
 
+The [forward experiment protocol](backend/docs/FORWARD_EXPERIMENT.md) covers the approved momentum sleeve, independent accounting checks, nine shadow signals and a placebo. The paper ledger separates observed sleeve changes from fee-complete returns. Shadow outcomes use next-open to following-open labels and a separate archive.
+
 ### Going live on the moomoo paper account
 
 ```powershell
@@ -620,7 +622,7 @@ The regular approval endpoint also accepts `activate` in the request body.
 
 ## 11. Frontend
 
-React 19 + TypeScript + Vite + Zustand + ECharts, styled as an OS-style workspace.
+React 19 + TypeScript + Vite + Zustand + ECharts. The default **Experiment overview** shows the approved specification, historical gate results, execution queue, scheduler and risk controls. The workspace loads charts on demand. See the [workspace guide](frontend/README.md).
 
 - **Chat** — streaming agent chat with step-by-step `ThoughtBlock` reveal and a data-source badge
   (green for real data, amber **"⚠ synthetic (metrics invalid)"**).

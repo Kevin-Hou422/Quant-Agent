@@ -39,7 +39,7 @@ export default function LeftLedgerPane() {
       <div className="flex-1 overflow-y-auto">
         {alphaHistory.length === 0 ? (
           <div className="px-3 py-6 text-center text-[11px] text-slate-600 leading-relaxed">
-            No alphas yet.<br />Run a backtest to generate results.
+            因子库暂无记录。<br />运行回测后可查看结果。
           </div>
         ) : (
           alphaHistory.map((rec) => (

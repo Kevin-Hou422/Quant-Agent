@@ -30,7 +30,7 @@ export default function RightPane() {
           }`}
         >
           <BarChart2 size={12} />
-          Backtest
+          回测
           {hasBacktest && <OverfitBadge score={simulationResult!.overfitting_score} inline />}
         </button>
 
@@ -43,7 +43,7 @@ export default function RightPane() {
           }`}
         >
           <GitBranch size={12} />
-          Walk-Fwd
+          前推
           {hasWalkFwd && (
             <span className={`ml-1 text-[9px] font-semibold rounded px-1 py-0.5 ${
               (walkForwardResult!.valid_folds ?? walkForwardResult!.n_folds) === walkForwardResult!.n_folds &&
@@ -66,7 +66,7 @@ export default function RightPane() {
           }`}
         >
           <Layers size={12} />
-          Pool
+          因子池
           {hasPool && (
             <span className="ml-1 text-[9px] font-semibold rounded px-1 py-0.5 bg-violet-900/60 text-violet-400">
               {workflowResult!.pool_top5.length}
@@ -88,7 +88,7 @@ export default function RightPane() {
           ) : (
             <div className="flex flex-col items-center justify-center flex-1 text-slate-700 text-sm text-center gap-2">
               <BarChart2 size={40} className="opacity-30" />
-              <p>Run a backtest or send a chat<br/>message to see analysis here.</p>
+              <p>运行回测或向研究助手提问后，<br/>分析结果将在这里显示。</p>
             </div>
           )
         ) : analysisTab === 'walkforward' ? (

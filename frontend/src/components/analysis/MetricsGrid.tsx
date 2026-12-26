@@ -9,17 +9,17 @@ interface MetricRow {
 }
 
 const PCT = (v: number | null | undefined) =>
-  v == null ? '—' : `${(v * 100).toFixed(2)}%`
+  typeof v !== 'number' || !Number.isFinite(v) ? '—' : `${(v * 100).toFixed(2)}%`
 const NUM = (v: number | null | undefined) =>
-  v == null ? '—' : v.toFixed(3)
+  typeof v !== 'number' || !Number.isFinite(v) ? '—' : v.toFixed(3)
 
 const ROWS: MetricRow[] = [
-  { label: 'Annualized Return', isKey: 'annualized_return', oosKey: 'annualized_return', fmt: PCT },
-  { label: 'Sharpe Ratio',      isKey: 'sharpe_ratio',      oosKey: 'sharpe_ratio',      fmt: NUM },
-  { label: 'Max Drawdown',      isKey: 'max_drawdown',      oosKey: 'max_drawdown',      fmt: PCT },
-  { label: 'Mean IC',           isKey: 'mean_ic',           oosKey: 'mean_ic',           fmt: NUM },
+  { label: '年化收益', isKey: 'annualized_return', oosKey: 'annualized_return', fmt: PCT },
+  { label: '夏普比率',      isKey: 'sharpe_ratio',      oosKey: 'sharpe_ratio',      fmt: NUM },
+  { label: '最大回撤',      isKey: 'max_drawdown',      oosKey: 'max_drawdown',      fmt: PCT },
+  { label: 'IC 均值',           isKey: 'mean_ic',           oosKey: 'mean_ic',           fmt: NUM },
   { label: 'IC-IR',             isKey: 'ic_ir',             oosKey: 'ic_ir',             fmt: NUM },
-  { label: 'Turnover',          isKey: 'ann_turnover',      oosKey: 'ann_turnover',      fmt: PCT },
+  { label: '年化换手',          isKey: 'ann_turnover',      oosKey: 'ann_turnover',      fmt: PCT },
 ]
 
 export default function MetricsGrid() {
@@ -28,35 +28,37 @@ export default function MetricsGrid() {
   if (!simulationResult) {
     return (
       <div className="flex items-center justify-center h-full text-slate-600 text-sm">
-        No results yet
+        暂无回测结果
       </div>
     )
   }
 
   const is = simulationResult.is_metrics ?? {}
   const oos = simulationResult.oos_metrics ?? {}
-  const score = simulationResult.overfitting_score ?? 0
+  const score = simulationResult.overfitting_score
 
   // FE-3.2: portfolio beta — from is_metrics or oos_metrics (shown only when non-null)
   const portfolioBeta = (is as any).portfolio_beta ?? (oos as any).portfolio_beta ?? null
 
   // FE-4.2: Deflated Sharpe (OOS-first) + trial count used for the correction
-  const dsr = (oos as any).deflated_sharpe ?? (is as any).deflated_sharpe ?? null
+  const outSample = (oos as Record<string,unknown>).deflated_sharpe
+  const dsr = typeof outSample === 'number' && Number.isFinite(outSample)
+    ? outSample : (is as Record<string,unknown>).deflated_sharpe
   const nTrials = simulationResult.n_trials_run ?? null
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Metrics</span>
+        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">回测指标</span>
         <OverfitBadge score={score} />
       </div>
 
       <table className="w-full text-xs">
         <thead>
           <tr className="text-slate-500">
-            <th className="text-left pb-2 font-medium">Metric</th>
-            <th className="text-right pb-2 font-medium text-blue-400">IS</th>
-            <th className="text-right pb-2 font-medium text-rose-400">OOS</th>
+            <th className="text-left pb-2 font-medium">指标</th>
+            <th className="text-right pb-2 font-medium text-blue-400">样本内</th>
+            <th className="text-right pb-2 font-medium text-rose-400">样本外</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-800">
@@ -84,14 +86,14 @@ export default function MetricsGrid() {
         </tbody>
       </table>
 
-      {/* FE-3.2: Risk Exposure section — shown only when portfolio_beta is available */}
-      {portfolioBeta != null && !isNaN(portfolioBeta) && (
+      {/* FE-3.2: 市场敞口 section — shown only when portfolio_beta is available */}
+      {Number.isFinite(portfolioBeta) && (
         <div className="border-t border-slate-800 pt-2">
           <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-            Risk Exposure
+            市场敞口
           </p>
           <div className="flex items-center justify-between text-xs py-1.5">
-            <span className="text-slate-400">Market Beta (β)</span>
+            <span className="text-slate-400">{(is as Record<string,unknown>).portfolio_beta != null ? '样本内' : '样本外'}市场贝塔（β）</span>
             <span className={`font-mono font-semibold ${
               Math.abs(portfolioBeta) < 0.1
                 ? 'text-emerald-400'
@@ -104,23 +106,23 @@ export default function MetricsGrid() {
           </div>
           <p className="text-[10px] text-slate-600 mt-1">
             {Math.abs(portfolioBeta) < 0.1
-              ? '✓ Near market-neutral'
+              ? '接近市场中性'
               : Math.abs(portfolioBeta) < 0.3
-                ? '⚠ Moderate market exposure'
-                : '✗ High market exposure — consider beta_neutral()'}
+                ? '中等市场敞口'
+                : '市场敞口较高'}
           </p>
         </div>
       )}
 
-      {/* FE-4.2: Deflated Sharpe Ratio — multiple-testing-corrected significance */}
-      {dsr != null && !isNaN(dsr) && (
+      {/* FE-4.2: Deflated 夏普比率 — multiple-testing-corrected significance */}
+      {typeof dsr === 'number' && Number.isFinite(dsr) && (
         <div className="border-t border-slate-800 pt-2">
           <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-            Statistical Significance
+            统计显著性
           </p>
           <div className="flex items-center justify-between text-xs py-1.5">
             <span className="text-slate-400">
-              Deflated Sharpe{nTrials != null ? ` (n=${nTrials})` : ''}
+              {dsr === outSample ? '样本外' : '样本内'}折减夏普概率{nTrials != null ? ` (n=${nTrials})` : ''}
             </span>
             <span className={`font-mono font-semibold ${
               dsr > 0.95
@@ -134,18 +136,18 @@ export default function MetricsGrid() {
           </div>
           <p className="text-[10px] text-slate-600 mt-1">
             {dsr > 0.95
-              ? '✓ Sharpe significant after multiple-testing correction'
+              ? '多重检验校正后达到 95% 水平'
               : dsr > 0.5
-                ? '⚠ Weak evidence — may not survive more trials'
-                : '✗ Likely selection bias — Sharpe not distinguishable from noise'}
+                ? '证据偏弱，关注试验次数'
+                : '当前证据较弱，关注选择偏差'}
           </p>
         </div>
       )}
 
-      {/* IC Decay section */}
+      {/* IC 衰减 section */}
       {simulationResult.ic_decay && Object.keys(simulationResult.ic_decay).length > 0 && (
         <div className="mt-1">
-          <p className="text-xs text-slate-500 mb-1.5">IC Decay</p>
+          <p className="text-xs text-slate-500 mb-1.5">IC 衰减</p>
           <div className="flex gap-3">
             {Object.entries(simulationResult.ic_decay).map(([k, v]) => (
               <div key={k} className="flex-1 bg-slate-800 rounded-lg px-2 py-1.5 text-center">

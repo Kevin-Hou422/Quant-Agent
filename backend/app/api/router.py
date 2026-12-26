@@ -1584,6 +1584,7 @@ def strategy_forward_performance(sid: int, sstore=Depends(get_strategy_store)) -
     store = ForwardRecordStore(read_engine=sstore._engine)
     return [{"decision_date": r["decision_date"], "outcome_date": r["outcome_date"],
              "status": r["performance_status"], "missing": r["performance_missing"],
+             "observed_slice_change": r["observed_slice_change"],
              "broker_return": r["net_return"]["broker"] if r["net_return"] else None,
              "pending_revision_ids": r["pending_revision_ids"]}
             for r in store.formal_performance(sid)]

@@ -1,17 +1,19 @@
-import { useEffect } from 'react'
+import { useEffect, lazy, Suspense } from 'react'
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
+import Overview from './Overview'
 import GlobalSidebar from './GlobalSidebar'
 import LeftLedgerPane from './LeftLedgerPane'
 import SessionHistoryPanel from './SessionHistoryPanel'
-import RightPane from './RightPane'
-import ChatView from '../chat/ChatView'
-import CompilerView from '../compiler/CompilerView'
-import ConsoleOutput from '../compiler/ConsoleOutput'
-import DatasetView from '../dataset/DatasetView'
-import AlphaDashboard from '../dashboard/AlphaDashboard'
-import PortfolioView from '../portfolio/PortfolioView'
 import { useWorkspaceStore } from '../../store/workspaceStore'
 import { useQuantWorkspace } from '../../hooks/useQuantWorkspace'
+
+const RightPane = lazy(() => import('./RightPane'))
+const ChatView = lazy(() => import('../chat/ChatView'))
+const CompilerView = lazy(() => import('../compiler/CompilerView'))
+const ConsoleOutput = lazy(() => import('../compiler/ConsoleOutput'))
+const DatasetView = lazy(() => import('../dataset/DatasetView'))
+const AlphaDashboard = lazy(() => import('../dashboard/AlphaDashboard'))
+const PortfolioView = lazy(() => import('../portfolio/PortfolioView'))
 
 /** Horizontal drag handle — Monaco ↔ Console (only resizable boundary) */
 function HHandle() {
@@ -46,13 +48,16 @@ export default function WorkspaceLayout() {
 
   return (
     <div
-      className="h-screen w-screen flex bg-slate-950 overflow-hidden"
-      style={{ fontFamily: "'Inter','system-ui',sans-serif" }}
+      className="workbench h-screen w-screen flex bg-slate-950 overflow-hidden"
+
     >
       {/* ── Col 1: Icon toolbar (always visible) ─────────────────────── */}
-      <div style={{ width: 64, minWidth: 64, flexShrink: 0 }} className="h-full">
+      <div className="rail h-full">
         <GlobalSidebar />
       </div>
+
+      <Suspense fallback={<div className="p-6 text-slate-400">加载工作区…</div>}>
+      {activeView === 'OVERVIEW' && <Overview />}
 
       {/* ── Dataset view: full-width main area, no side panels ────────── */}
       {inDataset && (
@@ -76,7 +81,7 @@ export default function WorkspaceLayout() {
       )}
 
       {/* ── Chat / Compiler layout ────────────────────────────────────── */}
-      {!inDataset && !inDashboard && !inPortfolio && (
+      {(inChat || inCompiler) && (
         <>
           {/*
            * Col 2 (conditional):
@@ -117,12 +122,13 @@ export default function WorkspaceLayout() {
 
           {/* Col 4: Analysis panel (COMPILER only) */}
           {inCompiler && (
-            <div style={{ width: 360, minWidth: 360, flexShrink: 0 }} className="h-full border-l border-slate-800 overflow-hidden">
+            <div style={{ width: "clamp(285px, 27vw, 400px)", minWidth: 285, flexShrink: 0 }} className="h-full border-l border-slate-800 overflow-hidden">
               <RightPane />
             </div>
           )}
         </>
       )}
+      </Suspense>
     </div>
   )
 }

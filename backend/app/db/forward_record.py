@@ -378,6 +378,17 @@ class ForwardRecordStore:
                 status = ("pending_review" if pending else "unreconciled" if reconcile_status not in
                           ("clean", "baseline", "accepted") else "incomplete" if not valid_broker_return or not valid_fees or not valid_snapshot
                           else "confirmed" if confirmation else "original")
+                # c2 的日结必须对应前一决策指定的下一交易日。跨日缺口保留记录，等待复核。
+                expected = previous.get("expected_session")
+                basis = evidence.get("return_basis") or {}
+                dated = (isinstance(basis, dict) and basis.get("previous_market_date") == previous["decision_date"]
+                         and basis.get("current_market_date") == r["decision_date"] == expected)
+                mismatch = bool(expected and not dated)
+                if mismatch and status in ("original", "confirmed"):
+                    status = "incomplete"
+                # 模拟账户的切片观察值与费用齐全的正式净收益分列。修订待核、异常值均留空。
+                observed = (broker_return if status == "incomplete" and dated and fees is None
+                            and valid_broker_return and valid_snapshot and r.get("formal") is True else None)
                 execution = previous.get("execution_summary") or {"status": "unknown", "reason": "历史记录缺少执行摘要"}
                 execution_revisions = [e["event_id"] for e in self.history(strategy_id, previous["decision_date"])[1:]
                                        if e["kind"] == "revision" and
@@ -385,7 +396,9 @@ class ForwardRecordStore:
                 out.append({"decision_date": o.get("of_decision"), "outcome_date": r["decision_date"],
                             **({k: None for k in PERFORMANCE_FIELDS} if status in ("pending_review", "unreconciled", "incomplete") else values),
                             "performance_status": status,
-                            "performance_missing": (["net_return.broker"] if not valid_broker_return else []) +
+                            "observed_slice_change": observed,
+                            "performance_missing": (["return_basis.session"] if mismatch else []) +
+                                                   (["net_return.broker"] if not valid_broker_return else []) +
                                                    (["costs.broker_fees"] if not valid_fees else []) +
                                                    (["invalid_performance_fields"] if not valid_snapshot else []),
                             "decision_execution": {"initial": execution, "changed_revision_ids": execution_revisions},
@@ -422,6 +435,7 @@ def build_daily_record(result: Dict[str, Any], *, strategy_id: int, spec_hash: s
                        now: datetime, dataset: Dict[str, pd.DataFrame], paper_history: List[Any],
                        exec_store=None, identity: Optional[dict] = None,
                        forward_run: Optional[ForwardRun] = None, strategy_status: Optional[str] = None,
+                       paper_positions: Optional[Dict[str, float]] = None,
                        previous: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """把一轮 run_portfolio 的结果 + 执行库 + 组合账本组装成 §7.3 的每日记录。"""
     from app.core.data_engine.input_identity import code_version
@@ -518,7 +532,7 @@ def build_daily_record(result: Dict[str, Any], *, strategy_id: int, spec_hash: s
     for h in paper_history or []:
         if pd.Timestamp(h.date).normalize() == day:
             paper = h
-    eq = [float(h.equity) for h in paper_history or []]
+    eq = [_f(h.equity) for h in paper_history or [] if pd.Timestamp(h.date).normalize() <= day]
 
     # ---- 成本：模拟账本的成本 + 券商成交相对参考价的滑点（券商佣金接口没给 → 显式缺失）
     slip_num = slip_den = 0.0
@@ -561,8 +575,12 @@ def build_daily_record(result: Dict[str, Any], *, strategy_id: int, spec_hash: s
     bench = out["benchmark"].get("return")
     if bench is None and "benchmark" not in missing:
         missing["benchmark"] = out["benchmark"].get("why_none", "基准收益算不出")
-    tw_ = result.get("execution_target") or {}
-    paper_net = float(sum(tw_.values())) if tw_ else None
+    # 当日收益按当日成交后收盘敞口折算。下一交易日目标另列。
+    paper_net = None
+    if paper is not None and paper_positions is not None:
+        weights = [_f(w) for w in paper_positions.values()]
+        if None not in weights:
+            paper_net = float(sum(weights))
 
     def _diff(ret):
         return (ret - bench) if ret is not None and bench is not None else None
@@ -577,28 +595,37 @@ def build_daily_record(result: Dict[str, Any], *, strategy_id: int, spec_hash: s
     if broker_ret is None:
         missing["net_return.broker"] = "券商侧没有可比的前一可信快照（首日 / 对账未通过）"
 
-    # ---- 回撤
-    broker_dd = None
-    if exec_store is not None:
-        try:
-            tas = [float(s.total_assets) for s in reversed(exec_store.snapshots(limit=1000))
-                   if s.status in ("clean", "baseline", "accepted")]
-            if tas:
-                broker_dd = tas[-1] / max(tas) - 1.0
-        except Exception as exc:
-            logger.warning("[forward] 券商快照读不到（券商回撤记为 None）: %s", exc)
-            missing["drawdown.broker"] = f"读不到券商快照：{exc}"
-    out["drawdown"] = {"paper": (eq[-1] / max(eq) - 1.0) if eq else None, "broker": broker_dd}
-
-    # ---- gross / net：目标（决策日）与实际（券商持仓市值 / 总资产）
-    tw = result.get("execution_target") or {}
+    # 账户内闲置资金独立于策略。固定现金差额 = 账户资产 − 切片权益。
     ta = out["total_assets"]
-    mv = [float((p or {}).get("market_val", 0.0)) for p in (out["positions"] or {}).values()]
+    sleeve = _f(acct.get("slice_equity"))
+    snapshot_id = (rec.get("return_basis") or {}).get("current_snapshot_id")
+    broker_dd = None
+    if (exec_store is not None and snapshot_id and ta is not None and sleeve is not None
+            and rec.get("status") in ("baseline", "clean", "accepted")):
+        try:
+            peak = _f(exec_store.trusted_peak_assets(snapshot_id, day.date()))
+            if peak is not None and peak >= ta:
+                peak_slice = sleeve + (peak - ta)
+                if peak_slice > 0:
+                    broker_dd = sleeve / peak_slice - 1.0
+        except Exception as exc:
+            logger.warning("[forward] 读取切片峰值失败: %s", exc)
+    if broker_dd is None:
+        missing["drawdown.broker"] = "缺少本次可信快照或切片峰值"
+    paper_dd = None
+    if paper is not None and None not in eq and max(eq) > 0:
+        paper_dd = float(paper.equity) / max(eq) - 1.0
+    out["drawdown"] = {"paper": paper_dd, "broker": broker_dd}
+
+    tw = result.get("execution_target") or {}
+    mv = [_f(p.get("market_val")) for p in (out["positions"] or {}).values()]
+    valued = (sleeve is not None and sleeve > 0 and out["positions"] is not None and None not in mv)
     out["exposure"] = {
         "target_gross": float(sum(abs(v) for v in tw.values())) if tw else None,
         "target_net": float(sum(tw.values())) if tw else None,
-        "actual_gross": (sum(abs(v) for v in mv) / ta) if ta else None,
-        "actual_net": (sum(mv) / ta) if ta else None,
+        "slice_equity": sleeve, "paper_net": paper_net,
+        "actual_gross": (sum(abs(v) for v in mv) / sleeve) if valued else None,
+        "actual_net": (sum(mv) / sleeve) if valued else None,
     }
     # D16：券商侧按**实际**净敞口折算（快照算得出时）
     out["excess_return"]["broker_exposure_matched"] = (

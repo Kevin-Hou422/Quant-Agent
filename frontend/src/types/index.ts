@@ -1,6 +1,6 @@
 // ─── Shared domain types ──────────────────────────────────────────────────
 
-export type ActiveView = 'CHAT' | 'COMPILER' | 'DATASET' | 'DASHBOARD' | 'PORTFOLIO'
+export type ActiveView = 'OVERVIEW' | 'CHAT' | 'COMPILER' | 'DATASET' | 'DASHBOARD' | 'PORTFOLIO'
 
 // ── Phase PM.7: 策略配置（一等实体）───────────────────────────────────────
 export interface StrategyDecisionItem {
@@ -19,6 +19,7 @@ export interface ForwardPerformanceDay {
   status: string
   missing: string[]
   broker_return: number | null
+  observed_slice_change?: number | null
   pending_revision_ids: number[]
 }
 

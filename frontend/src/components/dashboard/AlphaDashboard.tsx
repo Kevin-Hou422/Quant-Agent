@@ -149,7 +149,7 @@ export default function AlphaDashboard() {
       {/* Top bar */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-800 shrink-0">
         <Activity size={16} className="text-emerald-400" />
-        <span className="text-sm font-semibold text-slate-200">Alpha Lifecycle Dashboard</span>
+        <span className="text-sm font-semibold text-slate-200">因子监控</span>
         {nAlerts > 0 && (
           <span className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-900/60 text-rose-400">
             <AlertTriangle size={11} />
@@ -161,7 +161,7 @@ export default function AlphaDashboard() {
           className="ml-auto flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200 transition-colors"
         >
           <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-          Refresh
+          刷新
         </button>
       </div>
 
@@ -170,7 +170,7 @@ export default function AlphaDashboard() {
         <Clock size={11} className="text-slate-500" />
         {sched?.running ? (
           <>
-            <span className="text-emerald-400 font-medium">Scheduler running</span>
+            <span className="text-emerald-400 font-medium">调度运行中</span>
             {sched.jobs.map((j) => (
               <span key={j.id} className="text-slate-500">
                 {j.name} · next {j.next_run ? j.next_run.slice(0, 16) : '—'}
@@ -179,7 +179,7 @@ export default function AlphaDashboard() {
           </>
         ) : (
           <span className="text-slate-500">
-            Scheduler stopped (set ENABLE_SCHEDULER=true to run daily monitoring)
+            调度已停止 · 每日监控暂停
           </span>
         )}
       </div>
@@ -197,7 +197,7 @@ export default function AlphaDashboard() {
           <ApprovalQueue onChange={refresh} />
           {rows.length === 0 && !loading && (
             <div className="text-center text-slate-600 text-xs mt-8">
-              No tracked alphas yet.<br />Run a backtest or GP optimize to populate the ledger.
+              暂无跟踪中的因子。<br />可在因子库查看研究记录。
             </div>
           )}
           {rows.map((r) => (
@@ -260,12 +260,12 @@ export default function AlphaDashboard() {
           {selected == null ? (
             <div className="h-full flex flex-col items-center justify-center text-slate-700 text-sm gap-2">
               <Activity size={40} className="opacity-30" />
-              <p>Select an alpha to view its realized IC history</p>
+              <p>选择因子，查看已实现的 IC 历史</p>
             </div>
           ) : icData == null || icData.points.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-slate-600 text-sm gap-2">
               <CheckCircle2 size={32} className="opacity-30" />
-              <p>No IC history recorded for alpha #{selected} yet.</p>
+              <p>因子 #{selected} 暂无 IC 历史。</p>
               <p className="text-[11px] text-slate-700">
                 IC records are written by AlphaMonitor.update() during daily monitoring.
               </p>

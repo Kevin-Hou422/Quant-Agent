@@ -7,13 +7,13 @@ import { Send, Loader2 } from 'lucide-react'
 // ── Thinking indicator ────────────────────────────────────────────────────────
 
 const THINKING_LABELS: Record<string, string> = {
-  optimizing:   'Running GP optimization…',
-  backtesting:  'Backtesting IS + OOS…',
-  walkforward:  'Running Walk-Forward validation…',
+  optimizing:   '遗传规划优化中…',
+  backtesting:  '样本内外回测中…',
+  walkforward:  '滚动前推验证中…',
 }
 
 function ThinkingIndicator({ status }: { status: string }) {
-  const label = THINKING_LABELS[status] ?? 'Agent thinking…'
+  const label = THINKING_LABELS[status] ?? '正在分析…'
   const dotColor: Record<string, string> = {
     optimizing:  'bg-violet-500',
     backtesting: 'bg-amber-400',
@@ -55,7 +55,7 @@ export default function ChatView() {
   }
 
   const isLoading   = status === 'optimizing' || status === 'backtesting'
-  const activeTitle = sessions.find((s) => s.id === sessionId)?.title ?? 'AI Quant Agent'
+  const activeTitle = sessions.find((s) => s.id === sessionId)?.title ?? '研究助手'
 
   return (
     <div className="flex flex-col h-full bg-slate-950">
@@ -64,7 +64,7 @@ export default function ChatView() {
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold text-slate-200 truncate">{activeTitle}</h2>
           <p className="text-xs text-slate-500">
-            LangChain · GP Engine · Anti-Overfitting
+            因子构建 · 参数优化 · 样本外验证
             {status !== 'idle' && status !== 'ready' && status !== 'error' && (
               <span className="ml-2 text-amber-400 animate-pulse">● {status}</span>
             )}
@@ -76,11 +76,11 @@ export default function ChatView() {
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
         {chatMessages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full text-center gap-3">
-            <p className="text-3xl">🧠</p>
-            <p className="text-sm font-medium text-slate-500">Quant Research Assistant</p>
+            <p className="text-3xl">∑</p>
+            <p className="text-sm font-medium text-slate-500">从一个市场假设开始</p>
             <div className="text-xs max-w-xs space-y-1 text-slate-600">
-              <p>Try: <span className="text-slate-400">"Generate an alpha based on volume spikes"</span></p>
-              <p>Or: <span className="text-slate-400">"Optimize ts_mean(close, 10)"</span></p>
+              <p>示例 <span className="text-slate-400">根据成交量突增构建一个因子</span></p>
+              <p>示例 <span className="text-slate-400">优化 ts_mean(close, 10) 的窗口参数</span></p>
             </div>
           </div>
         )}
@@ -106,8 +106,8 @@ export default function ChatView() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={isLoading
-              ? 'Processing…'
-              : 'Describe a market hypothesis or paste a DSL to optimize…'}
+              ? '处理中…'
+              : '描述研究假设，或粘贴需要优化的因子表达式…'}
             disabled={isLoading}
             className="flex-1 bg-transparent outline-none text-sm text-slate-200 placeholder-slate-600 disabled:cursor-not-allowed"
           />

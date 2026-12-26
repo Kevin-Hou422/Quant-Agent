@@ -39,6 +39,10 @@ class _Exec:
     def orders(self, since=None, limit=500):
         return [o for o in self._orders if since is None or o.decision_date >= since][:limit]
 
+    def trusted_peak_assets(self, through_id, market_date):
+        return max(s.total_assets for s in self._snaps[:through_id]
+                   if s.status in ("baseline", "clean", "accepted"))
+
     def snapshots(self, limit=30):
         return list(reversed(self._snaps))[:limit]                  # 真实接口：最新的在前
 
@@ -218,7 +222,10 @@ def test_drawdown_exposure_and_exposure_matched_excess():
              [(100.0, "baseline"), (120.0, "clean"), (130.0, "discrepancy"), (90.0, "clean")]]
     paper = [SimpleNamespace(date=pd.Timestamp("2025-03-0%d" % i), equity=e, net_ret=0.0, cost_bps=1.0)
              for i, e in ((1, 1.0), (3, 1.2), (4, 0.9))]
-    out = _build(exec_store=_Exec(snapshots=snaps), paper=paper)
+    rec = {"account": {"total_assets": 90.0, "slice_equity": 90.0},
+           "return_basis": {"current_snapshot_id": 4},
+           "positions": {"A": {"market_val": 36.0}, "B": {"market_val": -9.0}}}
+    out = _build(_result(reconcile=rec), exec_store=_Exec(snapshots=snaps), paper=paper)
     assert out["drawdown"] == {"paper": pytest.approx(0.9 / 1.2 - 1.0), "broker": pytest.approx(90.0 / 120.0 - 1.0)}
     assert out["exposure"]["actual_gross"] == pytest.approx(0.5) and out["exposure"]["actual_net"] == pytest.approx(0.3)
     bench = out["benchmark"]["return"]
@@ -349,3 +356,74 @@ PROVEN_EQUIVALENT = {
 
 def test_every_survivor_has_a_written_proof():
     assert len(PROVEN_EQUIVALENT) == 3
+
+def test_idle_cash_does_not_dilute_returns_and_later_peaks_are_excluded():
+    snaps = [SimpleNamespace(total_assets=v, status="clean") for v in [1_002_000., 1_000_000., 2_000_000.]]
+    rec = {"account": {"total_assets": 1_000_000., "slice_equity": 10_000.},
+           "return_basis": {"current_snapshot_id": 2}}
+    out = _build(_result(reconcile=rec), exec_store=_Exec(snapshots=snaps))
+    assert out["drawdown"]["broker"] == pytest.approx(-1 / 6)
+    assert out["exposure"]["actual_gross"] == pytest.approx(.5)
+    assert out["exposure"]["actual_net"] == pytest.approx(.3)
+    assert out["excess_return"]["broker_exposure_matched"] == pytest.approx(.0115)
+
+
+@pytest.mark.parametrize("sleeve", [None, 0, -1, float("nan")])
+def test_invalid_sleeve_never_falls_back_to_whole_account(sleeve):
+    rec = {"account": {"total_assets": 1_000_000., "slice_equity": sleeve}}
+    out = _build(_result(reconcile=rec))
+    assert out["exposure"]["actual_net"] is out["exposure"]["actual_gross"] is None
+    assert out["excess_return"]["broker_exposure_matched"] is None
+    assert out["drawdown"]["broker"] is None
+
+
+def test_trusted_peak_restricts_both_snapshot_and_market_day(tmp_path):
+    from app.db.execution_store import ExecutionStore
+    store = ExecutionStore(f"sqlite:///{(tmp_path / 'peak.db').as_posix()}")
+    try:
+        for d, assets, status in [(3, 100, 'baseline'), (5, 800, 'clean'), (4, 130, 'clean'),
+                                  (4, 900, 'unresolved'), (4, 150, 'accepted')]:
+            account = SimpleNamespace(cash=assets, power=assets, total_assets=assets, market_val=0)
+            store.add_snapshot(market_date=date(2025, 3, d), account=account, positions={},
+                               discrepancies=[], status=status)
+        assert store.trusted_peak_assets(3, DAY.date()) == 130
+        assert store.trusted_peak_assets(4, DAY.date()) == 130
+        assert store.trusted_peak_assets(5, DAY.date()) == 150
+    finally:
+        store._engine.dispose()
+
+
+def test_daily_slice_boundaries():
+    from unittest.mock import Mock
+
+    def row(ta=100., sleeve=90., status="clean", sid=1, peak=100., positions=None):
+        st = Mock()
+        st.orders.return_value = []
+        st.trusted_peak_assets.return_value = peak
+        record = _build(_result(reconcile=dict(status=status, account=dict(total_assets=ta, slice_equity=sleeve),
+                                                return_basis=dict(current_snapshot_id=sid), positions=positions)),
+                        exec_store=st)
+        return record, st
+
+    for bad in [dict(ta=None), dict(sleeve=None), dict(status="discrepancy"), dict(sid=None)]:
+        record, store = row(**bad)
+        store.trusted_peak_assets.assert_not_called()
+        assert record["drawdown"]["broker"] is None
+    for invalid in [dict(peak=99.), dict(peak=None), dict(sleeve=0.), dict(sleeve=-2.)]:
+        assert row(**invalid)[0]["drawdown"]["broker"] is None
+    from unittest.mock import patch
+    with patch.object(fr.logger, "warning") as warning:
+        assert row(sleeve=0.)[0]["drawdown"]["broker"] is None
+        warning.assert_not_called()
+    assert row()[0]["drawdown"]["broker"] == 0.
+    for invalid in [None, {"A": {}}, {"A": {"market_val": float("nan")}}]:
+        assert row(positions=invalid)[0]["exposure"]["actual_net"] is None
+    assert row(positions={})[0]["exposure"]["actual_net"] == 0.
+    hist = [SimpleNamespace(date=d, equity=v, net_ret=0, cost_bps=0) for d, v in
+            [("2025-03-03", 100.), ("2025-03-04", 120.), ("2025-03-05", 300.)]]
+    assert _build(paper=hist)["drawdown"]["paper"] == 0.
+    hist[0].equity = None
+    assert _build(paper=hist)["drawdown"]["paper"] is None
+    hist[0].equity = hist[1].equity = 0.
+    assert _build(paper=hist)["drawdown"]["paper"] is None
+    assert _build(paper=hist[:1])["drawdown"]["paper"] is None

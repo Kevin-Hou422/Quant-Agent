@@ -232,7 +232,8 @@ class DailyTradingLoop:
             rec = build_daily_record(
                 result, strategy_id=int(sid), spec_hash=h or "", decision_date=dataset["close"].index[-1],
                 now=now or datetime.now(_tz.utc), dataset=dataset,
-                paper_history=self.broker.store.pnl_history(PORTFOLIO_BOOK_ID, limit=1000),
+                paper_history=self.broker.store.pnl_history(PORTFOLIO_BOOK_ID, limit=None),
+                paper_positions=self.broker.store.positions_on(PORTFOLIO_BOOK_ID, dataset["close"].index[-1]),
                 exec_store=self._execution_store or ExecutionStore(),
                 identity=getattr(self, "_identity", None),
                 forward_run=store.run_for(int(sid), h) if h else None,

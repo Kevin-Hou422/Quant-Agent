@@ -356,3 +356,53 @@ def test_concurrent_new_revision_cannot_be_hidden_by_confirmation(store, monkeyp
     assert not reviewer.is_alive() and not writer.is_alive() and errors == []
     result = store.formal_performance(1)[0]
     assert result["performance_status"] == "pending_review" and result["net_return"] is None
+
+
+def test_fee_pending_observations_are_separate_from_net_and_require_matching_sessions(store):
+    prev = _day("2025-03-03")
+    prev["expected_session"] = "2025-03-04"
+    store.record_day(prev)
+    day = _day("2025-03-04", previous="2025-03-03", value=-.015)
+    day["return_basis"] = {"previous_market_date": "2025-03-03", "current_market_date": "2025-03-04"}
+    day["costs"]["broker_fees"] = None
+    store.record_day(day)
+    result = store.formal_performance(1)[0]
+    assert result["performance_status"] == "incomplete"
+    assert result["net_return"] is None and result["observed_slice_change"] == -.015
+    assert result["performance_missing"] == ["costs.broker_fees"]
+    first = _revise(store, day, costs={**day["costs"], "broker_fees": 0.0})
+    assert store.formal_performance(1)[0]["observed_slice_change"] is None
+    store.confirm_outcome_revision(1, day["decision_date"], first, actor="test", reason="fee proof")
+    result = store.formal_performance(1)[0]
+    assert result["net_return"]["broker"] == -.015 and result["observed_slice_change"] is None
+
+
+@pytest.mark.parametrize("fault", ["current","previous","early","gap","missing","invalid","fees","reconcile","return","formal"])
+def test_observation_requires_one_complete_reconciled_interval(store, fault):
+    prev = _day("2025-03-03")
+    prev["expected_session"] = "2025-03-05" if fault=="gap" else "2025-03-04"
+    store.record_day(prev)
+    day = _day("2025-03-04", previous="2025-03-03", value=.01)
+    day["return_basis"] = {"previous_market_date": "2025-03-03", "current_market_date": "2025-03-04"}
+    day["costs"]["broker_fees"] = None
+    if fault in ("current","previous"):
+        day["return_basis"][fault+"_market_date"] = "2025-03-01"
+    elif fault=="early":
+        day["return_basis"]["current_market_date"] = "2025-03-05"
+        day["costs"]["broker_fees"] = 0.
+    elif fault=="missing":
+        day["return_basis"] = "damaged"
+    elif fault=="invalid":
+        day["drawdown"] = None
+    elif fault=="fees":
+        day["costs"]["broker_fees"] = "bad"
+    elif fault=="reconcile":
+        day["reconcile_status"] = "discrepancy"
+    elif fault=="return":
+        day["net_return"]["broker"] = None
+    elif fault=="formal":
+        day["formal"] = False
+    store.record_day(day)
+    row = store.formal_performance(1)[0]
+    assert row["observed_slice_change"] is None and row["net_return"] is None
+    assert ("return_basis.session" in row["performance_missing"]) == (fault in ("current","previous","early","gap","missing"))
