@@ -276,6 +276,21 @@ class TestEvidenceMustProveTheEvent:
     def _day(rows):
         return {c["name"]: c["ok"] for c in sa._check_day_order(rows)}
 
+    def test_day_action_and_readback_have_separate_clocks(self):
+        cycle = self._cycle()
+        key = "下单时间在 T 收盘之后"
+        cycle["at"] = self._t(D2, 9, 31)
+        for day, h, m, expected in [
+            (D1, 15, 59, False), (D1, 16, 0, True), (D2, 9, 29, True), (D2, 9, 30, False),
+        ]:
+            cycle["data"]["action_at"] = self._t(day, h, m)
+            assert self._day([cycle])[key] is expected
+        cycle["at"] = self._t(D1, 17)
+        cycle["data"]["action_at"] = self._t(D1, 18)
+        assert self._day([cycle])[key] is False
+        cycle["data"]["action_at"] = cycle["at"]
+        assert self._day([cycle])[key] is True
+
     def test_the_audit_case_cancelled_on_t_and_merely_visible_later_fails(self):
         rows = [self._cycle(),
                 self._row("snapshot", self._t(D1, 17, 30), "CANCELLED_ALL", updated=f"{D1:%Y-%m-%d} 17:20:00"),
@@ -539,3 +554,68 @@ def test_field_broker_history_is_recoverable_only_in_acceptance(tmp_path, monkey
     manager = OrderManager.from_settings(e.gw, production, position_store=PositionStore(url), clock=e.clock)
     assert manager.reconcile().status == "baseline"
     assert not production.orders() and not production.fills()
+
+
+@pytest.mark.parametrize("fails", [1, 2])
+def test_capture_retries_only_snapshot_and_retains_order(tmp_path, monkeypatch, fails):
+    from app.core.execution import acceptance_evidence as ae
+    e = _env(tmp_path)
+    s = _session(e, tmp_path)
+    _after_close(e, D1)
+    real = s._state
+    calls, waits = [], []
+
+    def snapshot():
+        calls.append(1)
+        if len(calls) <= fails:
+            raise sa.ReadLimited("accinfo_query")
+        return real()
+
+    monkeypatch.setattr(s, "_state", snapshot)
+    monkeypatch.setattr(sa.time, "sleep", waits.append)
+    case = "submit_and_fill"
+    if fails == 2:
+        with pytest.raises(sa.AcceptanceRefused, match="禁止重放"):
+            s.cycle(case, "AAA", 0.002, confirm=True)
+        with pytest.raises(sa.AcceptanceRefused, match="独立复验"):
+            s.verify(case)
+    else:
+        s.cycle(case, "AAA", 0.002, confirm=True)
+    rows = sa.read_evidence(s.evidence_file)
+    assert len(calls) == 2 and waits == [31]
+    assert len(e.ctx.orders) == len(rows) == 1
+    assert rows[0]["data"]["submitted"][0]["broker_order_id"] in e.ctx.orders
+    assert ("capture_error" in rows[0]["data"]) is (fails == 2)
+    saved = e.es.events_of("capture_wait")
+    assert len(saved) == 1
+    assert json.loads(saved[0].payload)["receipt"]["submitted"] == rows[0]["data"]["submitted"]
+    _next_open(e, D2, {"AAA": 50.1})
+    _after_close(e, D2, {"AAA": 50.3})
+    s.snapshot(case)
+    s.reconcile(case)
+    if fails == 1:
+        s.verify(case)
+    status = ae._judge(case, sa.read_evidence(s.evidence_file))["status"]
+    assert status == (ae.PASSED if fails == 1 else ae.FAILED)
+    assert len(e.ctx.orders) == 1
+
+
+def test_nonquota_errors_are_never_retried():
+    calls = []
+
+    def read():
+        calls.append(1)
+        raise RuntimeError("network")
+    with pytest.raises(RuntimeError, match="network"):
+        sa._observe(read)
+    assert calls == [1]
+
+
+def test_late_day_cycle_never_places_after_open(tmp_path):
+    e = _env(tmp_path)
+    s = _session(e, tmp_path)
+    _after_close(e, D1)
+    _next_open(e, D2, {"AAA": 50.1})
+    with pytest.raises(sa.AcceptanceRefused, match="窗口已结束"):
+        s.cycle("day_order_across_sessions", "AAA", 0.002, confirm=True)
+    assert not e.ctx.orders

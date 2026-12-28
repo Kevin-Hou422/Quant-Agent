@@ -197,6 +197,8 @@ def _check_day_order(rows) -> List[dict]:
     nxt = next(x for x in trading_days(d, d + pd.Timedelta(days=20)) if x > d)
     nxt_open, nxt_close = pd.Timestamp(session_open_utc(nxt)), pd.Timestamp(session_close_utc(nxt))
     at = lambda r: pd.Timestamp(r["at"]).tz_convert("UTC")                      # noqa: E731
+    action = pd.Timestamp(c["data"].get("action_at", c["at"])).tz_convert("UTC")
+    in_window = close <= action < nxt_open and action <= at(c)
     oid = c["data"]["submitted"][0]["broker_order_id"]
     views = [(r, _broker(r, oid)) for r in [c] + _steps(_after(rows, c), "snapshot", "reconcile")]
     views = [(r, o) for r, o in views if o is not None]
@@ -226,7 +228,8 @@ def _check_day_order(rows) -> List[dict]:
         why = "次一时段内既没观察到在途，也没有时间落在时段内的成交"
     ended = [r for r, o in views if at(r) >= nxt_close and not _is_open(o["status"])]
     return [
-        _check("下单时间在 T 收盘之后", at(c) >= close, f"下单 {at(c).isoformat()}，收盘 {close.isoformat()}"),
+        _check("下单时间在 T 收盘之后", in_window,
+               f"动作 {action.isoformat()}，收盘 {close.isoformat()}，次日开盘 {nxt_open.isoformat()}"),
         _check("次一交易时段开始之前这张单没有结束", early_end is None and filled_early is None,
                f"委托号 {oid}，次一交易日 {nxt.date()}；{why}"),
         _check("次一交易时段里这张单可执行（时段内观察到在途，或券商成交时间落在时段内）", executable, why),
@@ -459,6 +462,8 @@ def _acc(r) -> Optional[int]:
 def _judge(scenario: str, rows: List[dict]) -> dict:
     mine = [r for r in rows if r["scenario"] == scenario and r["step"] != "verdict"]
     recorded = [r for r in rows if r["scenario"] == scenario and r["step"] == "verdict"]
+    if any(r["data"].get("capture_error") for r in mine):
+        return {"status": FAILED, "detail": "动作完成后取证中断，请核查券商回报并独立复验", "checks": []}
     if not mine:
         return {"status": NOT_COVERED, "detail": "没有这个场景的记录", "checks": []}
     try:

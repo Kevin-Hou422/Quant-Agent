@@ -71,6 +71,10 @@ class BrokerError(RuntimeError):
     """券商调用失败（连接失败或 ret != RET_OK）。调用方据此**不交易**，而不是当成"没有数据"。"""
 
 
+class ReadLimited(BrokerError):
+    """本机额度用尽或券商限频，仅允许在只读取证阶段等待。"""
+
+
 class LiveTradingRefused(ValueError):
     """要求在实盘环境下单。Phase 12 只做纸交易，接真钱另立规划。"""
 
@@ -287,6 +291,28 @@ class MoomooGateway(BrokerGateway):
         self._quote_fn = quote_fn
         self._ctx = (context_factory or self._default_context)()
         self._acc_id = self._resolve_account(int(acc_id))
+        self._budget = None
+        if context_factory is None and sdk is None:
+            from app.core.execution.order_manager import _account_lock_dir
+            from app.core.execution.opend_quota import ReadBudget
+            self._budget = ReadBudget(_account_lock_dir(), self._acc_id)
+
+    def _query(self, method, **kwargs):
+        import sqlite3
+        from app.core.execution.opend_quota import throttled
+        try:
+            if self._budget:
+                delay = self._budget.reserve(method)
+                if delay:
+                    raise ReadLimited(f"{method} 本机查询额度用尽，约 {delay:.1f} 秒后恢复")
+            ret, data = getattr(self._ctx, method)(**kwargs)
+            if ret != self._m.RET_OK and throttled(data):
+                if self._budget:
+                    self._budget.reserve(method, cooldown=True)
+                raise ReadLimited(f"{method} 券商限频：{data}")
+            return ret, data
+        except (OSError, sqlite3.Error) as exc:
+            raise BrokerError(f"{method} 查询或额度登记失败：{exc}") from exc
 
     # -- 连接 -----------------------------------------------------------------
 
@@ -342,7 +368,7 @@ class MoomooGateway(BrokerGateway):
     # -- 查询 -----------------------------------------------------------------
 
     def account(self) -> AccountSnapshot:
-        df = self._ok(*self._ctx.accinfo_query(
+        df = self._ok(*self._query("accinfo_query",
             refresh_cache=True, currency=self._m.Currency.USD, **self._env_kwargs()),
             what="accinfo_query")
         if len(df) == 0:
@@ -357,7 +383,7 @@ class MoomooGateway(BrokerGateway):
         )
 
     def positions(self) -> Dict[str, BrokerPosition]:
-        df = self._ok(*self._ctx.position_list_query(
+        df = self._ok(*self._query("position_list_query",
             refresh_cache=True, currency=self._m.Currency.USD, **self._env_kwargs()),
             what="position_list_query")
         out: Dict[str, BrokerPosition] = {}
@@ -384,13 +410,13 @@ class MoomooGateway(BrokerGateway):
         的一行；时间相同保留先读到的当日行（refresh_cache=True，比历史接口新鲜）。
         历史接口失败时如实标记 `history_ok=False`，不假装拿全了。
         """
-        today = self._ok(*self._ctx.order_list_query(
+        today = self._ok(*self._query("order_list_query",
             order_id="", status_filter_list=[], code="", start="", end="",
             refresh_cache=True, **self._env_kwargs()), what="order_list_query")
         rows = [today]
         hist_ok, hist_err = True, ""
         try:
-            ret, hist = self._ctx.history_order_list_query(
+            ret, hist = self._query("history_order_list_query",
                 status_filter_list=[], code="", start=f"{since:%Y-%m-%d} 00:00:00", end="",
                 **self._env_kwargs())
             if ret != self._m.RET_OK:

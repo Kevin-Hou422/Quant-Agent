@@ -52,13 +52,29 @@
 
 公共参数：`python tools\ops\simulate_acceptance.py --account <id> --exec-db <验收执行库> --actor <你>`。
 
-**阶段 A 准备复核（2026-12-25）**：基线 `681d225` 通过 CI。专用账户为空仓，近 7 日订单 0 张。验收对账将日损益写入独立执行库。验收调仓与全平的券商备注分别以 `qtR`、`qtF` 开头，正式库保留 `qaR`、`qaF`。证据按原始备注和券商委托号核对。当前八场景 0/8。
+**阶段 A 准备复核（2026-12-25）**：基线 `681d225` 通过 CI。专用账户为空仓，近 7 日订单 0 张。验收对账将日损益写入独立执行库。验收调仓与全平的券商备注分别以 `qtR`、`qtF` 开头，正式库保留 `qaR`、`qaF`。证据按原始备注和券商委托号核对。当日八场景 0/8。
+
+**阶段 A 现场记录（2026-12-26 至 27 日）**　[CI #90](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/51902962552) 三项通过，固定提交 `fc0491f711d0`，执行合同 `536148f5f3888689`。本机目录 `C:\QuantAgentEnv\preflight-20261226\field-fc0491f`。按提交分目录保存独立执行库和原始证据。后续版本以新目录逐项复验。
+
+| 项目 | 现场结果 |
+|---|---|
+| 连接 | OpenD 1010、SDK 10.11.7108，FUTUINC 美股 SIMULATE 账户 ACTIVE。空仓、在途及近 7 日委托均为 0，现金与前次基线相同，购买力覆盖 10,000 美元切片 |
+| 预检 | 主库副本、验收执行库、进程内 `moomoo_paper` 及原通知回执。券商连接层通过，合计 20/21，策略 #1 处于 `approved`。详见 `baseline/preflight-bound.json` |
+| 预演 | `baseline/previews.json` 记录七项预演。AAPL、MSFT、NVDA、AMZN、GOOGL、CSCO 各 1 股，INTC 2 股。各班按当时行情复算，熔断续平按实际持仓核对 |
+| 判定 | `input_anomaly` 通过，其余七项待取证。三次监督许可的签发和撤销逐一配对。正式库执行模式 `off`，正式前向 0 日 |
+| 复核 | `checkpoint-01/evidence.json` 对应 6 行原始记录，SHA-256 为 `9c72716983295081a8e86c10e418cd7ecdee4fe3eca82f8c3b0dcf90e9828159`。同目录保留执行库和证据文件副本。当前部署结论见 `readiness.json` |
+
+**查询限频（2026-12-27）**　[资金](https://openapi.moomoo.com/moomoo-api-doc/en/trade/get-funds.html)、[持仓](https://openapi.moomoo.com/moomoo-api-doc/en/trade/get-position-list.html)、[当日订单](https://openapi.moomoo.com/moomoo-api-doc/en/trade/get-order-list.html)和[历史订单](https://openapi.moomoo.com/moomoo-api-doc/en/trade/get-history-order-list.html)按账户分别计次。前三项采用强制刷新。各接口上限为 30 秒 10 次。本机按 31 秒 9 次预留余量。真实账户连续读取资金 9 次后，本机拦截第 10 次请求，重连后仍受同一窗口约束。等待后恢复查询，首末成功读数间隔 32.71 秒。证据见 `C:\QuantAgentEnv\preflight-20261227\opend-fc0491f\live-reads.json`。
+
+**盘前复核（2026-12-28）**　北京时间 20:59 完成[产品备份与联合恢复](STOP_WRITE_SNAPSHOT.md)。21:20 复核专用账户，现金与基线相同，购买力覆盖 10,000 美元切片，持仓、在途与近 7 日委托均为 0。AAPL、MSFT 盘前报价时间分别为纽约时间 08:20:34、08:20:40。原始 6 行凭据摘要一致。记录见 `C:\QuantAgentEnv\preflight-20261228\field-fc0491f\premarket-check.json`。独立并发测试中，3 个进程共申请 15 次同账户同接口查询，合计放行 9 次。
 
 开工顺序：固定修订版并核对 CI，更新备份，核对账户、执行库身份与切片，签当班人工许可，按 `SIMULATE_ACCEPTANCE.md` 预演每个场景的股数和限价。跨班前复查许可到期时刻。阶段 A 的 `field` 目录只收录固定版本的现场记录。
 
 ## 3. 三个交易日的安排
 
 按纽约交易日排期。以 2026-12-28 为 T，北京时间 12 月 29 日 05:30 做盘后验收，12 月 29 日 22:30 至 30 日 05:00 取 T+1 盘中证据，12 月 30 日 05:00 后做收盘对账，12 月 31 日 05:00 后复核 T+2 结果。按实际成交进度顺延部分成交、未知订单及全平窗口。
+
+**本轮值班时点（北京时间）**　按[纽约证券交易所日历](https://www.nyse.com/trade/hours-calendars)与项目日历复核。12 月 28 日 22:35 核对开市、报价三拍及备份时效。29 日 05:30 核对 T 日盘后委托，22:32 取 T+1 盘中回报。30 日、31 日各 05:15 分别核对 T+1 和 T+2 收盘结果。按实际开市及成交进度顺延。空仓采样与持仓 R6 分列。定时任务用于核对和取证，监督委托另按当班许可执行。
 
 每个场景用**不同的票**，避免互相干扰。证据统一写在验收执行库同目录的 `simulate_acceptance.jsonl`。
 

@@ -37,6 +37,8 @@ import json
 import math
 import os
 import sys
+import time
+import logging
 import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -61,6 +63,8 @@ from app.core.execution.acceptance_evidence import (  # noqa: E402,F401  判定�
     read_evidence,
 )
 
+from app.core.execution.broker_gateway import ReadLimited  # noqa: E402
+from app.core.execution.opend_quota import WINDOW, throttled  # noqa: E402
 from app.core.execution.order_manager import OrderManager  # noqa: E402
 
 EVIDENCE_NAME = "simulate_acceptance.jsonl"
@@ -115,6 +119,18 @@ class _FieldOrderManager(OrderManager):
         return super()._submit(o, decision_date, rep)
 
 
+def _observe(read, *, before_wait=None):
+    """限频只重取只读快照。交易动作、撤单和对账留在调用方。"""
+    try:
+        return read()
+    except ReadLimited as exc:
+        logging.warning("[acceptance] %s，%.0f 秒后重取", exc, WINDOW)
+        if before_wait is not None:
+            before_wait(exc)
+        time.sleep(WINDOW)
+        return read()
+
+
 class AcceptanceSession:
     def __init__(self, gateway, store, *, account: int, evidence_file: Path, actor: str = "",
                  now: Optional[Callable[[], datetime]] = None, max_qty: int = 5, max_notional: float = 2000.0,
@@ -138,7 +154,7 @@ class AcceptanceSession:
         if str(desc.get("trd_env")) != "SIMULATE":
             raise AcceptanceRefused(f"网关环境是 {desc.get('trd_env')}，不是 SIMULATE")
         try:
-            gateway.account()                     # 解析账户 id（moomoo_trd_acc_id=0 时在这里才确定）
+            _observe(gateway.account)             # 解析账户 id（moomoo_trd_acc_id=0 时在这里才确定）
         except Exception as exc:
             raise AcceptanceRefused(f"连不上券商账户：{exc}") from exc
         self.env = gateway.describe()
@@ -158,11 +174,28 @@ class AcceptanceSession:
             f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
         return row
 
+    def _capture(self, scenario, step, data):
+        data = {**data, "action_at": self.now().isoformat()}
+
+        def save_receipt(exc):
+            self.store.add_event("capture_wait", actor=self.actor, reason=str(exc), payload={
+                "scenario": scenario, "step": step, "contract": self.contract, "receipt": data})
+
+        try:
+            state = _observe(self._state, before_wait=save_receipt)
+        except Exception as exc:
+            # 保留动作回执和委托归属，缺失的持仓与委托回报禁止按空仓处理。
+            self._record(scenario, step, {**data, "capture_error": f"{type(exc).__name__}: {exc}"})
+            raise AcceptanceRefused(f"{step} 已执行，取证中断。先查委托与对账，禁止重放动作：{exc}") from exc
+        return self._record(scenario, step, {**data, **state})
+
     def _state(self) -> dict:
         from app.core.execution.order_manager import market_today
         acct = self.gw.account()
         pos = self.gw.positions()
         q = self.gw.orders(market_today(self.now()) - timedelta(days=7))
+        if not q.history_ok and (throttled(q.history_error) or "本机查询额度用尽" in str(q.history_error)):
+            raise ReadLimited(q.history_error)
         return {
             "account": {"total_assets": acct.total_assets, "cash": getattr(acct, "cash", None)},
             "positions": {tk: {"qty": p.qty, "nominal_price": p.nominal_price} for tk, p in pos.items()},
@@ -220,11 +253,11 @@ class AcceptanceSession:
 
     # ------------------------------------------------------------------ 动作
     def snapshot(self, scenario: str, note: str = "") -> dict:
-        return self._record(scenario, "snapshot", {"note": note, **self._state()})
+        return self._record(scenario, "snapshot", {"note": note, **_observe(self._state)})
 
     def reconcile(self, scenario: str) -> dict:
         rep = self._om().reconcile()
-        return self._record(scenario, "reconcile", {"report": rep.to_dict(), **self._state()})
+        return self._capture(scenario, "reconcile", {"report": rep.to_dict()})
 
     def cycle(self, scenario: str, ticker: str, weight: float, *, confirm: bool = False, ref_skew: float = 0.0,
               crash_after_submit: bool = False) -> Optional[dict]:
@@ -232,13 +265,14 @@ class AcceptanceSession:
 
         from app.core.execution.order_manager import last_closed_session
         om = self._om()
-        acct = self.gw.account()
+        acct = _observe(self.gw.account)
         equity = om.slice_equity(acct.total_assets) or om.paper_aum
         if not math.isfinite(weight) or not math.isfinite(ref_skew) or ref_skew <= -1:
             raise AcceptanceRefused("目标权重和参考价偏移须为有效数值")
         if abs(weight) * equity > self.max_notional:
             raise AcceptanceRefused(f"目标 {weight:.2%} × 切片权益 {equity:,.0f} = {abs(weight) * equity:,.0f} 美元，"
                                     f"超过单笔上限 {self.max_notional:,.0f}")
+        pos = _observe(self.gw.positions).get(ticker)
         quote = self.gw.quotes([ticker]).get(ticker)
         if quote is None:
             raise AcceptanceRefused(f"{ticker} 取不到独立报价")
@@ -246,7 +280,6 @@ class AcceptanceSession:
         decision = last_closed_session(self.now())
         what = f"按 {decision} 决策、目标 {ticker} {weight:.2%}、参考价 {ref:.2f}（报价 {quote.price:.2f}）跑一次调仓周期"
         from app.core.execution.order_builder import build_rebalance_orders
-        pos = self.gw.positions().get(ticker)
         plan = build_rebalance_orders(pd.Series({ticker: weight}), {ticker: pos.qty if pos else 0},
                                       pd.Series({ticker: ref}), equity, decision, book_id=om.book_id,
                                       band_bps=om.limit_band_bps, allow_short=om.limits.allow_short)
@@ -257,6 +290,10 @@ class AcceptanceSession:
             what += "，整股委托 0 张"
         if not self._need(confirm, what):
             return None
+        if scenario == "day_order_across_sessions":
+            from app.core.data_engine.market_calendar import next_trading_day, session_open_utc
+            if self.now() >= session_open_utc(next_trading_day(decision)):
+                raise AcceptanceRefused("DAY 跨时段提交窗口已结束，请等待下一决策日")
         before = {r.client_id for r in self.store.orders()}
         crashed = {"after": None}
         if crash_after_submit:
@@ -276,10 +313,10 @@ class AcceptanceSession:
             if crash_after_submit:
                 om.gw.place = real_place
         new = [self._order_row(r) for r in self.store.orders() if r.client_id not in before]
-        return self._record(scenario, "cycle", {
+        return self._capture(scenario, "cycle", {
             "decision_date": str(decision), "ticker": ticker, "weight": weight, "ref_price": ref,
             "quote": float(quote.price), "ref_skew": ref_skew, "report": rep.to_dict(),
-            "new_orders": new, "submitted": [o for o in new if o["broker_order_id"]], **self._state()})
+            "new_orders": new, "submitted": [o for o in new if o["broker_order_id"]]})
 
     def maintain(self, scenario: str, *, confirm: bool = False) -> Optional[dict]:
         if not self._need(confirm, "对账，熔断开着时续做全平"):
@@ -287,9 +324,8 @@ class AcceptanceSession:
         before = {r.client_id for r in self.store.orders()}
         rep = self._om().maintain("simulate_acceptance")
         new = [self._order_row(r) for r in self.store.orders() if r.client_id not in before]
-        return self._record(scenario, "maintain", {"report": rep.to_dict(), "new_orders": new,
-                                                    "submitted": [o for o in new if o["broker_order_id"]],
-                                                    **self._state()})
+        return self._capture(scenario, "maintain", {"report": rep.to_dict(), "new_orders": new,
+                                                    "submitted": [o for o in new if o["broker_order_id"]]})
 
     def kill_switch(self, scenario: str, engage: bool, reason: str, *, confirm: bool = False) -> Optional[dict]:
         if not self.actor:
@@ -298,8 +334,8 @@ class AcceptanceSession:
             return None
         om = self._om()
         out = (om.engage_kill_switch(self.actor, reason) if engage else om.reset_kill_switch(self.actor, reason))
-        return self._record(scenario, "kill_switch_engage" if engage else "kill_switch_reset",
-                            {"result": out, **self._state()})
+        return self._capture(scenario, "kill_switch_engage" if engage else "kill_switch_reset",
+                            {"result": out})
 
     def external_order(self, scenario: str, ticker: str, side: str, qty: int, limit: float, *,
                        confirm: bool = False) -> Optional[dict]:
@@ -316,8 +352,7 @@ class AcceptanceSession:
             if self.store.kill_switch().get("engaged"):
                 raise AcceptanceRefused("熔断期间暂停外部验收单")
             oid = self.gw.place(req)
-        return self._record(scenario, "external_order", {"request": req.__dict__, "broker_order_id": oid,
-                                                          **self._state()})
+        return self._capture(scenario, "external_order", {"request": req.__dict__, "broker_order_id": oid})
 
     def accept(self, scenario: str, reason: str, *, confirm: bool = False) -> Optional[dict]:
         """人工接受对账差异（作用于验收专用执行库；API 的同名接口用的是缺省执行库）。"""
@@ -326,7 +361,7 @@ class AcceptanceSession:
         if not self._need(confirm, f"以券商当前状态为新的可信基准：{reason}"):
             return None
         rep = self._om().accept_discrepancies(self.actor, reason)
-        return self._record(scenario, "accept", {"report": rep.to_dict(), "reason": reason, **self._state()})
+        return self._capture(scenario, "accept", {"report": rep.to_dict(), "reason": reason})
 
     def cancel(self, scenario: str, broker_order_id: str, *, confirm: bool = False) -> Optional[dict]:
         if not self._need(confirm, f"撤单 {broker_order_id}"):
@@ -337,10 +372,12 @@ class AcceptanceSession:
             if str(broker_order_id) not in _scenario_orders(rows):
                 raise AcceptanceRefused("撤单须对应本场景、同一账户及执行合同的委托号")
             self.gw.cancel(str(broker_order_id))
-        return self._record(scenario, "cancel", {"broker_order_id": str(broker_order_id), **self._state()})
+        return self._capture(scenario, "cancel", {"broker_order_id": str(broker_order_id)})
 
     def verify(self, scenario: str) -> dict:
         rows = [r for r in read_evidence(self.evidence_file) if r["scenario"] == scenario and r["step"] != "verdict"]
+        if any(r["data"].get("capture_error") for r in rows):
+            raise AcceptanceRefused("动作回执含取证中断记录，须独立复验")
         checks = CHECKS[scenario](rows)
         ok = bool(checks) and all(c["ok"] for c in checks)
         return self._record(scenario, "verdict", {"passed": ok, "checks": checks, "n_records": len(rows)})

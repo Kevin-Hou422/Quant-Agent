@@ -861,7 +861,11 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   passed on `681d225`. The refreshed backup restored all three components. The isolated moomoo panel
   reached 999 sessions through December 24 after an adjusted-price rebuild. All 95 stocks covered
   the latest 253 sessions. The integration copy passed 21 checks. The deployment remains `approved`
-  with execution off. Field acceptance stands at 0/8. Preview whole shares and limit prices before
+  with execution off. On December 26, [CI #90](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/51902962552)
+  passed on `fc0491f`. One of eight SIMULATE scenarios passed on this revision. The pre-trade gate
+  rejected a 30% price discrepancy before submission. The remaining seven require broker evidence.
+  Each release uses a separate acceptance database and evidence file. Repeat the price check on
+  the release with shared OpenD query limits. Preview whole shares and limit prices before
   submitting supervised orders, then reconcile the account before switching execution databases.
   The deployment interpreter matches all 104 locked versions. Historical IC values
   retain their legacy status pending provenance. The momentum and low-volume expressions both passed DSL validation;

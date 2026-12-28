@@ -208,9 +208,15 @@ OpenD 行情服务 `server_ver=1010`，SDK `10.11.7108`。前复权日线覆盖 
 | 工程联调 | `rehearsal/result.json`、`rehearsal/preflight.json` 记录恢复副本按原哈希进入 `integration`，真实 OpenD 预检 21/21，休市巡检 `outside_session`，调度保持停止 |
 | 部署 | `readiness.json` 记录人工联调 No-Go，待固定验收提交及按阶段切换执行模式。部署维持 `approved`、`off`，八场景 0/8。正式库的首次摄取、运行许可与盘中取证按现场操作单办理 |
 
-**正式起点前的复核（2026-12-25）**
+**正式起点前的复核（2026-12-28）**
 
-验收基线 `fbce486` 的 [CI #89](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/51898560182) 三项通过。影子观察接入后的提交按本节复验。
+- [x] 12 月 28 日 20:59（北京时间）更新产品快照 `snap-20261228T125910759484Z`，主库、调度库与 PIT [联合恢复通过](STOP_WRITE_SNAPSHOT.md)。
+
+[CI #90](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/51902962552) 的三项检查通过。固定提交 `fc0491f711d0`，执行合同 `536148f5f3888689`。验收副本按 `approved` 和进程内纸交易配置预检 20/21，券商侧全部通过，运行策略槽位留待工程联调。12 月 25 日的 21/21 使用 `integration` 演练副本。
+
+- [x] 核对输入异常及现场账户。固定提交通过 1/8，券商委托、成交和在途均为 0。原始证据及检查点见[现场操作单 §2](OPEND_FIELD_ACCEPTANCE.md)。
+- [x] 复核 12 月 26 日部署快照和执行库隔离。按部署配置生成 `readiness.json`，执行模式 `off`，人工联调、正式纸交易及无人值守均为 No-Go。
+- [ ] 固定查询限频修订版并核对 CI。新建该版本的验收库和证据文件，按同一账户及合同完成八场景与 R1、R6、R8。
 
 - [ ] 固定验收版本，使用部署调度库副本验证重启。记录配置对应任务、实际任务与下次执行时间，核对巡检周期及交易补跑边界。
 - [ ] 核对账户切片、可信峰值、实持敞口、相邻决策与收益区间。分列 `observed_slice_change`、模型费用、券商费用和净收益。详见[实验协议 §2–3](FORWARD_EXPERIMENT.md)。

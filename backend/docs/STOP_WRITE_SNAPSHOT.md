@@ -149,6 +149,10 @@ python tools\ops\recovery_drill.py --from-snapshot <BACKUP_DIR>\snap-… --work 
 
 **现场验收前复验（2026-12-25）**：调度与后端停止期间完成每日产品备份 `snap-20261225T132343Z`，`cross_item_consistent=true`。隔离恢复后主库 22 张表逐表一致，调度库 5 个作业，PIT 1 个文件（`us_tech_large`）。恢复凭据见 `C:\QuantAgentEnv\preflight-20261225\field-681d225\restore.json`。`us_broad_large` 的 999 日行情复核单独保存在 `ingest-fixed`。现场开工前按 48 小时时效复核最新备份。
 
+**阶段 A 快照（2026-12-26）**　`snap-20261226T141625908742Z` 恢复通过。主库 22 张表、调度库 5 项作业、PIT 1 个文件（`us_tech_large`），`cross_item_consistent=true`。阶段 A 影子起点留空。12 月 27 日另存独立验收执行库和 6 行现场证据，复核完整性及文件摘要。恢复报告 `restore.json` 和 `checkpoint-01` 见[现场操作单 §2](OPEND_FIELD_ACCEPTANCE.md)。下一盘后窗口前更新产品备份并复核 48 小时时效。
+
+**盘后验收前复核（2026-12-28）**　北京时间 20:59 更新产品备份 `snap-20261228T125910759484Z`。主库 22 张表、调度库与 PIT 1 个文件隔离恢复通过，`cross_item_consistent=true`。取快照前后各项已提交内容摘要一致。恢复凭据见 `C:\QuantAgentEnv\preflight-20261228\field-fc0491f\restore.json`。
+
 ## 4. 恢复之后、上线之前（只有真要换回活库时）
 
 1. 换回活库要你确认，本清单不提供命令。
