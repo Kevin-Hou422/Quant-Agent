@@ -864,8 +864,10 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   with execution off. On December 26, [CI #90](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/51902962552)
   passed on `fc0491f`. One of eight SIMULATE scenarios passed on this revision. The pre-trade gate
   rejected a 30% price discrepancy before submission. The remaining seven require broker evidence.
-  Each release uses a separate acceptance database and evidence file. Repeat the price check on
-  the release with shared OpenD query limits. Preview whole shares and limit prices before
+  On December 28, [CI #91](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/52305863189) passed on `29e7319`. The dedicated SIMULATE account
+  passed the price check again with shared OpenD query limits. The new release has its own
+  acceptance database and five evidence records. Coverage stands at 1/8. Compare regular-session
+  prices with extended-hours fields and snapshot times. Preview whole shares and limit prices before
   submitting supervised orders, then reconcile the account before switching execution databases.
   The deployment interpreter matches all 104 locked versions. Historical IC values
   retain their legacy status pending provenance. The momentum and low-volume expressions both passed DSL validation;

@@ -153,6 +153,8 @@ python tools\ops\recovery_drill.py --from-snapshot <BACKUP_DIR>\snap-… --work 
 
 **盘后验收前复核（2026-12-28）**　北京时间 20:59 更新产品备份 `snap-20261228T125910759484Z`。主库 22 张表、调度库与 PIT 1 个文件隔离恢复通过，`cross_item_consistent=true`。取快照前后各项已提交内容摘要一致。恢复凭据见 `C:\QuantAgentEnv\preflight-20261228\field-fc0491f\restore.json`。
 
+**阶段 A 复验（2026-12-28）**　`29e7319d0701` 复核部署库和恢复件，主库 22 张表、调度库及 PIT 数据一致。预检、预演和调度重启使用二次副本。输入异常验收后复核部署文件摘要及验收库完整性。首个检查点 `C:\QuantAgentEnv\preflight-20261228\field-29e7319\checkpoint-01` 保存验收库副本、5 行证据及逐项判定。
+
 ## 4. 恢复之后、上线之前（只有真要换回活库时）
 
 1. 换回活库要你确认，本清单不提供命令。

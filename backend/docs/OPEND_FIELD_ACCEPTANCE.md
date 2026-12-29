@@ -68,7 +68,19 @@
 
 **盘前复核（2026-12-28）**　北京时间 20:59 完成[产品备份与联合恢复](STOP_WRITE_SNAPSHOT.md)。21:20 复核专用账户，现金与基线相同，购买力覆盖 10,000 美元切片，持仓、在途与近 7 日委托均为 0。AAPL、MSFT 盘前报价时间分别为纽约时间 08:20:34、08:20:40。原始 6 行凭据摘要一致。记录见 `C:\QuantAgentEnv\preflight-20261228\field-fc0491f\premarket-check.json`。独立并发测试中，3 个进程共申请 15 次同账户同接口查询，合计放行 9 次。
 
-开工顺序：固定修订版并核对 CI，更新备份，核对账户、执行库身份与切片，签当班人工许可，按 `SIMULATE_ACCEPTANCE.md` 预演每个场景的股数和限价。跨班前复查许可到期时刻。阶段 A 的 `field` 目录只收录固定版本的现场记录。
+**阶段 A 复验（2026-12-28）**　[CI #91](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/52305863189) 三项通过。固定提交 `29e7319d0701`，执行合同 `536148f5f3888689`，本机目录 `C:\QuantAgentEnv\preflight-20261228\field-29e7319`。程序使用 `release\backend`，预检及预演使用 `baseline`，后续场景沿用 `field`。首个检查点保留现场记录前 5 行和验收库副本。
+
+| 项目 | 现场结果 |
+|---|---|
+| 预检 | 审批记录为 `admit → approve`，规格哈希及运行配置一致。预检 20/21，券商层全部通过。运行策略槽位在阶段 B 核对。最近收盘日为 12 月 24 日，抽查 AAPL、MSFT 日线通过 |
+| 预演 | 7 项整股预演通过，INTC 2 股，另 6 只各 1 股。资金查询达到本机额度后等待 31 秒，预演继续完成。全平以实际持仓为准 |
+| 输入异常 | GOOGL 1 股，`quote_mismatch`，委托、成交与持仓均为 0。一次监督许可签发及撤销配对。新进程复查及逐项重算通过，现场 1/8 |
+| 证据 | `checkpoint-01/evidence.json` 记录前 5 行 SHA-256 `149ba8558519d9eb3a80fd23d7a6c64fcab37ee0dd08ac345a4514c2d6d9d5c3`。后续采样前核对前缀，原件按发生顺序追加 |
+| 调度 | 部署调度库副本分两次启动，保持暂停分发，作业数 5 → 9 → 9。巡检间隔 60 秒，12 月 28 日决策的交易首拍为北京时间 29 日 05:30，补跑截止为 29 日 22:15。见 `baseline/restart-1.json` 和 `restart-2.json` |
+
+**时段核对**　纽约时间 09:01、09:02 两次采样中，7 只股票的 `last_price` 均与 12 月 24 日收盘价一致，`update_time` 和 `pre_price` 逐拍变化。详见 `baseline/quote-comparison.json`。按[行情快照字段](https://openapi.moomoo.com/moomoo-api-doc/en/quote/get-market-snapshot.html)分列常规盘、盘前、盘后及买卖盘。R6 在常规交易时段按持仓复核。盘后提交前逐票核对 T 日收盘、盘后行情、实际参考价和偏差，字段归属或时效存疑时暂停该票验收。
+
+开工顺序：核对固定提交、证据前缀、备份时效、账户及切片，签当班人工许可，按 `SIMULATE_ACCEPTANCE.md` 重新预演股数、限价及金额。跨班前复查许可到期时刻。
 
 ## 3. 三个交易日的安排
 
@@ -94,7 +106,7 @@
 | 编号 | 核对 | 怎么做 | 证据 |
 |---|---|---|---|
 | R1 | 跳空日：券商成交股数 = 冻结委托股数 | 挑 T+1 有明显跳空的票（`submit_and_fill` 或另一张 cycle）。比较 cycle 记录 `new_orders[].qty`、券商订单 `qty`、成交后 `dealt_qty`：委托股数在 T 收盘冻结，跳空不改股数；成交量 ≤ 委托量 | 证据文件对应行 + 券商成交截图 |
-| R6 | 盘中行情时间逐拍前进 | T+1 盘中隔 1 分钟跑 3 次：`python -c "from app.core.execution.broker_gateway import make_gateway_from_settings as m; g=m(); print({k: (q.price, q.asof) for k, q in g.quotes(['US.<持仓票>', 'US.<另一只>']).items()}); g.close()"`。每只持仓的 `asof` 都要前进，价格不变而时间在走也算新鲜 | 三次输出的 asof |
+| R6 | 盘中行情时间逐拍前进 | T+1 盘中隔 1 分钟跑 3 次：`python -c "from app.core.execution.broker_gateway import make_gateway_from_settings as m; g=m(); print({k: (q.price, q.asof) for k, q in g.quotes(['US.<持仓票>', 'US.<另一只>']).items()}); g.close()"`。对照原始快照，逐只核实常规盘价格字段、交易日及 `asof` 的推进 | 三次输出的 asof |
 | R8 | 盘后提交的 DAY 单在实际账户上 T+1 有效 | 就是 `day_order_across_sessions`：次一时段内观察到在途，或成交时间落在时段内；T 日已结束的不算 | verify 结论 |
 | 通知 | 实际启动方式、同一 Windows 用户、锁屏、重启后都看得到 | 用 `scripts\start_forward.ps1` 起后端后跑 `python -m app.tasks.alerts test`，看见后 `confirm <事件 id> --actor <你>`。锁屏：`Start-Sleep 60; python -m app.tasks.alerts test` 后立刻 Win+L，解锁后在通知中心找到它。重启后再做一次 | 事件 id；`alerts status` 显示就绪 |
 | 断线 / 重连 | 盘中关掉 OpenD | 巡检连续 N 拍后发 critical"连不上券商"；执行库 `intraday_watchdog` 记 `unreachable`，无人值守许可此时不新增风险。重开 OpenD 后下一拍发 info"恢复"，记录回到 fresh | `alerts status` + `run_permit status` |
