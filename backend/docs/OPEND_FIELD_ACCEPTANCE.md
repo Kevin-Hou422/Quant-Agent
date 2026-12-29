@@ -80,6 +80,10 @@
 
 **时段核对**　纽约时间 09:01、09:02 两次采样中，7 只股票的 `last_price` 均与 12 月 24 日收盘价一致，`update_time` 和 `pre_price` 逐拍变化。详见 `baseline/quote-comparison.json`。按[行情快照字段](https://openapi.moomoo.com/moomoo-api-doc/en/quote/get-market-snapshot.html)分列常规盘、盘前、盘后及买卖盘。R6 在常规交易时段按持仓复核。盘后提交前逐票核对 T 日收盘、盘后行情、实际参考价和偏差，字段归属或时效存疑时暂停该票验收。
 
+**分时段复核（2026-12-28 至 29 日，北京时间）**　22:36、22:37、22:38 取 AAPL、MSFT 三次快照，时间与成交量逐拍前进，按空仓预采样保留。次日 05:31 至 05:32 复核 AAPL、MSFT、NVDA、AMZN，四只股票的 `last_price` 均与 T 日常规盘原始收盘价一致，`update_time` 与 `after_price` 连续变化。四张预演买单各 1 股，限价金额合计 1,229.47 美元。当班有效许可 0 份，实际提交 0 张。记录见 `baseline/open-20261228T143550Z-review.json` 及 `baseline/afterclose-20261228T213130Z-comparison.json`。下一窗口按实际决策日复算价格、股数与时段偏差。
+
+**验收范围**　阶段 A 的订单、额度和回报绑定原专用账户与 10,000 美元切片。资金规模配对研究的两组模拟成交保存在独立研究目录，统计口径见[实验协议 §4](FORWARD_EXPERIMENT.md)。
+
 开工顺序：核对固定提交、证据前缀、备份时效、账户及切片，签当班人工许可，按 `SIMULATE_ACCEPTANCE.md` 重新预演股数、限价及金额。跨班前复查许可到期时刻。
 
 ## 3. 三个交易日的安排

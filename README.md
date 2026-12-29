@@ -730,6 +730,12 @@ cloud-sync folder (a lesson learned the hard way — see `DEV_LESSONS.md` §Q).
 
 **`shadow.sqlite`** — a separate archive beside the main SQLite database. Set `SHADOW_START_SESSION` to the first New York decision date to enable the scheduled observer. The first eligible run records nine hypotheses once in the main trial ledger. The random control remains separate. The [protocol](backend/docs/FORWARD_EXPERIMENT.md) covers delayed data, gap alerts, paired labels and joint recovery.
 
+**`aum_pair.sqlite`** — an isolated research ledger for paired $10,000 and $1,000,000 simulations.
+Run `python -m tools.research.aum_replay --help` from `backend`. Both books share a momentum
+signal and keep separate orders, fills, cash, holdings and costs. The replay reads a restored
+approval snapshot and historical moomoo data before the frozen Test boundary. The
+[experiment protocol](backend/docs/FORWARD_EXPERIMENT.md) covers sizing, settlement and restart.
+
 **`backend/scheduler_jobs.db`** (`SCHEDULER_DB_URL`) — APScheduler jobstore.
 **`backend/pit_store/`** — point-in-time parquet vintages (gitignored).
 
