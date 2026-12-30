@@ -739,7 +739,7 @@ and `AUM_PAIR_STRATEGY_ID` to the approved parent. A blank start date disables s
 The observer reads the formal decision and its point-in-time market data, registers one size
 hypothesis and writes a separate ledger beside the main database. Daily backups include the
 ledger and frozen prices. The portfolio workspace displays both simulations and an equal-weight
-benchmark. The planned moomoo SIMULATE allocation is $1,000,000. The $10,000 book runs
+benchmark. The approved moomoo SIMULATE allocation is $1,000,000. The $10,000 book runs
 internally. The $1,000,000 internal book provides a same-size reference for broker fills.
 
 **`backend/scheduler_jobs.db`** (`SCHEDULER_DB_URL`) — APScheduler jobstore.
@@ -879,10 +879,11 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   On December 28, [CI #91](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/52305863189) passed on `29e7319`. The dedicated SIMULATE account
   passed the price check again with shared OpenD query limits. The new release has its own
   acceptance database. The third checkpoint contains nine records and covers one of eight scenarios.
-  On December 30 the prior close qualified as the next session's loss baseline. The new $1M proposal
-  reused candidate #1031 and passed 21 preflight checks on an integration copy. The deployed $10k
-  strategy remains approved with execution off. The $1M contract requires a fresh set of eight
-  scenarios, a separate acceptance database and permits bound to the allocation. Compare regular-session
+  On December 30 the prior close qualified as the next session's loss baseline. [CI #93](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/52736279930)
+  passed on `f151146`. The deployment registered and approved strategy #2 for $1M using candidate
+  #1031. Strategy #1 retains its original approval. Execution is off. Preflight passed 20 of 21
+  checks with the strategy slot idle and all 21 on an integration copy. A fresh SIMULATE acceptance
+  database holds the opening account baseline. The eight scenarios use permits bound to the allocation. Compare regular-session
   prices with extended-hours fields and snapshot times. Preview whole shares and limit prices before
   submitting supervised orders, then reconcile the account before switching execution databases.
   The deployment interpreter matches all 104 locked versions. Historical IC values

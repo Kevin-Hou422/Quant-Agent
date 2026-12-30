@@ -155,7 +155,11 @@ OpenD 行情服务 `server_ver=1010`，SDK `10.11.7108`。前复权日线覆盖 
 2. 在 `backend` 使用部署解释器运行 `python -m tools.research.propose_experiment --report <momentum_preview.json> --report-sha256 <复核的文件摘要> --spec-hash <复核的规格摘要>`。登记、兼容列、试验计数与候选共用一个 SQLite 事务。编号、部署或研究依据发生变化时重新预演并提交差异。
 3. 逐表核对后按用户授权办理准入及批准。各步提交操作人、理由和完整 `spec_hash`。决策谱系按步骤保存。登记异常按原事务回滚，提交后整库回退按停写快照恢复步骤办理。
 
-**百万美元执行规格（2026-12-30）**　复用 #1031。副本 #2 仅调整 `aum` 至 1,000,000 美元，规格 `dde8c18e1979ac9d8f8c44b9be4504b933a4ebd86360deeda40e47a1756c18d7`，执行合同 `bae1d3c68db2544a`。严格门与等权比较见[实验协议 §4](FORWARD_EXPERIMENT.md)。预演在 `C:\QuantAgentEnv\preflight-20261230\million`，草案库 `draft.db`，联调副本 `integration-104519`。仅三张表有增量，见[快照核对](STOP_WRITE_SNAPSHOT.md)。联调副本预检通过 21/21，内存调度器注册 11 项，含资金对照、影子实验及每日备份。正式登记按定版后的复算文件单独核对。
+**百万美元执行规格（2026-12-30）**　复用 #1031。副本 #2 仅调整 `aum` 至 1,000,000 美元，规格 `dde8c18e1979ac9d8f8c44b9be4504b933a4ebd86360deeda40e47a1756c18d7`，执行合同 `bae1d3c68db2544a`。严格门与等权比较见[实验协议 §4](FORWARD_EXPERIMENT.md)。预演在 `C:\QuantAgentEnv\preflight-20261230\million`，草案库 `draft.db`，联调副本 `integration-104519`。仅三张表有增量，见[快照核对](STOP_WRITE_SNAPSHOT.md)。联调副本预检通过 21/21，内存调度器注册 11 项，含资金对照、影子实验及每日备份。定版登记见下。
+
+**部署登记与审批（2026-12-30）**　[CI #93](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/52736279930) 固定提交 `f15114644ba21f987328716603378309599c23af`，目录 `C:\QuantAgentEnv\preflight-20261230\field-f151146`。复算文件 `baseline/million-preview.json` 的 SHA-256 为 `382f8c6b2c152091aada86a9cb35a9277387bab00fbb1ec7123f06a16484beda`。核对代码版本、验证设计登记时间及其摘要，独立复算见 `baseline/audit.json`。北京时间 20:58:51，#2 依次完成 `admit`、`approve`。两条审批记录绑定同一规格和受托操作人。策略 #1、#2 均为 `approved`，运行槽位空闲。审批回执见 `registration.json`。
+
+部署切片 `PAPER_AUM=1000000`，资金对照父策略 `AUM_PAIR_STRATEGY_ID=2`。执行模式 `off`，影子与资金对照起点留空。正式配置的放行单见 `readiness.json`。独立验收进程使用 `moomoo_paper`，批准状态预检 20/21，待核对运行槽位。恢复副本进入 `integration` 后通过 21/21，11 项内存作业含资金对照、影子实验与每日备份。
 
 **副本差异**：`alpha_records` 追加 `clock_version`、`ic_mean`、`ic_metrics`，1,030 条旧记录原字段一致，新增 #1031 动量候选。`alpha_ic_history` 追加 `clock_version`，`paper_fills` 追加 `traded_weight`、`unfilled_weight`。`trial_ledger` 从 38 到 39，`trial_runs` 新增 1 条。`strategy_configs` 新增 #1，状态 `pending_admit`，审批记录 0 条。Test 曝光 0 次。其余表核对一致。
 
@@ -228,8 +232,10 @@ OpenD 行情服务 `server_ver=1010`，SDK `10.11.7108`。前复权日线覆盖 
 - [x] 资金规模配对账本完成 22 个决策日的选择段回放。10,000 与 1,000,000 美元两组同日记账，原版执行规格为 10,000 美元。
 - [x] 资金观察作业、登记、版本冻结、五项联合恢复、告警与前端对照通过隔离验证。[CI #92](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/52537721126) 对应前一版 `f990ac0`。
 - [x] 12 月 30 日核对原版收盘快照 #4 和次日基线，`checkpoint-03` 共 9 行。百万美元配置完成 6 项限价预演。
-- [ ] 固定新版本并确认 CI。停写快照后以 `PAPER_AUM=1000000`、执行关闭、`--reuse-candidate 1031` 复算[百万美元规格](FORWARD_EXPERIMENT.md)。核对预演文件摘要、规格哈希与试验增量，登记新提案并依次办理准入、批准。核对新验收库收盘快照及次日基线。
-- [ ] 固定部署版本，按运行策略填入 `AUM_PAIR_STRATEGY_ID` 和 `AUM_PAIR_START_SESSION`，核对正式首日行情、试验登记、独立作业、账户切片与联合快照。见[实验协议 §4](FORWARD_EXPERIMENT.md)。
+- [x] 固定 `f15114644ba2`，核对产品快照、试验增量及百万美元提案摘要，部署库 #2 完成准入与批准。
+- [x] 百万美元验收库登记初始现金、持仓及历史委托，首个检查点封存 1 行。
+- [ ] 纽约 12 月 30 日收盘后核对可信快照与下一交易日日亏基线。
+- [ ] 核对实际运行策略 #2，按首个正式决策日填入 `AUM_PAIR_START_SESSION`，核对正式首日行情、试验登记、独立作业、账户切片与联合快照。见[实验协议 §4](FORWARD_EXPERIMENT.md)。
 - [ ] 正式起点使用 `SHADOW_START_SESSION`，核查 moomoo、`us_broad_large`、备份和调度配置。确认首日新登记 9 个假设、随机对照单列，保存首次产品备份及通知回执。
 
 - [ ] 使用 `shadow_report` 核对首日归档与 T+2 开盘标签，记录应有决策日、漏记、到期缺项、待成熟和各组共同样本数。2026-12-26 已完成 22 日合成窗口复核，记录见[逐日配对复核](FORWARD_EXPERIMENT.md)。

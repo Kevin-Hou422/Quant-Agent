@@ -12,9 +12,9 @@
 
 **阶段 A 现场验收（2026-12-28）**　`29e7319d0701` 通过 1/8。GOOGL 输入异常复验通过，七项待现场取证。执行合同和分版凭据见[现场操作单 §2](OPEND_FIELD_ACCEPTANCE.md)。
 
-**阶段 A 切片变更（2026-12-30）**　10,000 美元现场记录封存至 `checkpoint-03`，收盘快照 #4 次日核验通过。百万美元合同 `bae1d3c68db2544a` 单独取证，八场景 0/8。固定提交、专用账户、验收执行库、许可与资金切片逐项核对。盘前六项限价预演及收盘取证顺序见[现场操作单 §2–3](OPEND_FIELD_ACCEPTANCE.md)。
+**阶段 A 切片变更（2026-12-30）**　10,000 美元现场记录封存至 `checkpoint-03`，收盘快照 #4 次日核验通过。固定提交 `f15114644ba2` 按百万美元合同 `bae1d3c68db2544a` 取证。部署库 #2 已批准。北京时间 21:00 验收库对账 `baseline`，初始快照 #1，八场景 0/8。固定提交、专用账户、验收执行库、许可与资金切片逐项核对。盘前六项限价预演及收盘取证顺序见[现场操作单 §2–3](OPEND_FIELD_ACCEPTANCE.md)。
 
-- 原版验收库封存于 `C:\QuantAgentEnv\preflight-20261228\field-29e7319\field\acceptance.db`。百万美元验收在新版本目录下创建 `field\acceptance.db`，证据写入同目录 `simulate_acceptance.jsonl`。同一提交、专用账户、资金切片和执行合同贯穿八项验收。
+- 原版验收库封存于 `C:\QuantAgentEnv\preflight-20261228\field-29e7319\field\acceptance.db`。百万美元验收使用 `C:\QuantAgentEnv\preflight-20261230\field-f151146\field\acceptance.db`，证据写入同目录 `simulate_acceptance.jsonl`。同一提交、专用账户、资金切片和执行合同贯穿八项验收。
 - 正式执行库：`%LOCALAPPDATA%\QuantAgent\alphas.db`。两库文件身份已核对。阶段 A 收尾后重记资金与仓位基线，阶段 B 按正式执行库另签人工许可。
 
 **盘后预演（2026-12-29 05:31，北京时间）**　正常提交、DAY、重启去重和崩溃恢复各预演 1 股。当班许可 0 份，提交与成交均为 0。四项保留待现场取证状态。后续按新决策日逐笔重算。资金规模研究回放单独归档。

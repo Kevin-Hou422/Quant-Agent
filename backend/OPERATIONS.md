@@ -183,16 +183,16 @@ FastAPI 鉴权、告警升级、合规与税务。这些**不在**当前范围�
   3. 先备份活库（D2），再 `python tools/research/register_research_boundary.py --db <活库> --dataset <名> --test-start <日期>
      --actor <你> --reason "<理由>"` 预演，确认后加 `--confirm` 才写。
   2026-12-12 部署登记：`us_broad_large` 的 Test 起点为 2026-12-14，登记人 `Kevin-Hou422`。登记回执及前后副本见 `C:\QuantAgentEnv\preflight-20261212\momentum\registered.json`。本轮研究行情上限为 2026-12-11。研究上下文的 `test_start` 取持久化起点，切分结果的 `pinned_start` 保存同一日期，`test_start` / `test_end` 记录实际 Test 行情范围。Test 为空时 `test_key=empty`，选择段照常扣除隔离期。
-- **动量预演（D13）**：在 `backend` 下使用部署解释器运行 `python -m tools.research.momentum_preview --out <主库目录外的新目录>`。moomoo 日线取至 Test 起点前一交易日，候选和试验计数写入独立的 `research.db`。正式审批按部署库因子 ID、专用账户及最终交易参数复核哈希。首轮摄取检查 `us_broad_large` 的 PIT 来源、最新收盘日及 252 日动量所需的 253 个收盘观测。
+- **动量预演（D13）**：在 `backend` 下使用部署解释器运行 `python -m tools.research.momentum_preview --out <主库目录外的新目录>`。moomoo 日线取至 Test 起点前一交易日，候选和试验计数写入独立的 `research.db`。复用同表达式、同时钟的候选时指定 `--reuse-candidate 1031`。正式审批按部署库因子 ID、专用账户及最终交易参数复核哈希。首轮摄取检查 `us_broad_large` 的 PIT 来源、最新收盘日及 252 日动量所需的 253 个收盘观测。
   2026-12-20 moomoo 预演结果为因子 `candidate`、组合实验评级 B。核对 `factor_gate.valid_folds`、各折 `scored_days` 和 `strategy.procedure_oos.segments`。训练截止日至样本外起点之间保留 20 个交易日，隔离期价量仅用于特征预热。每折核对成本、免交易带及初始空仓。按 `comparisons` 中的起止日期和各折初始收盘对齐 b2 等权基准。常规因子按第 1 节进入 PAPER。首轮实验准入按单份冻结策略办理，研究门与副本摘要见 `docs/UNATTENDED_START.md` §5。
 - **实验准入（D13）**：专用 SIMULATE 账户、试验总数、研究边界、候选编号和完整规格复核后，在停写窗口按 §5 登记草案。组合策略配置页依次办理“准入实验因子并提案”“批准”“进入工程联调”“开始纸交易”。每步填写操作人、理由及完整 `spec_hash`。待准入与待批准阶段均可拒绝。实验候选保持 `candidate`，常规因子池与独立因子账本沿用原准入规则。
-  2026-12-21 固定版本 `96b8b36` 登记完成。2026-12-23 部署主库 #1 `momentum-experiment` 经本机接口完成 `admit` 和 `approve`，两项决策均绑定完整规格。**Portf → 策略配置** 按 ID 查阅 `approved` 详情与谱系。部署执行开关保持 `off`，审批服务及调度已停止。
+  2026-12-21 固定版本 `96b8b36` 登记完成。2026-12-23 部署主库 #1 `momentum-experiment` 经本机接口完成 `admit` 和 `approve`，两项决策均绑定完整规格。2026-12-30 策略 #2 复用原候选，按百万美元规格单独登记与批准。**Portf → 策略配置** 按 ID 查阅 `approved` 详情与谱系。部署执行开关保持 `off`，审批服务及调度已停止。
 - **现场验收（D10）**：固定提交后按 `docs/OPEND_FIELD_ACCEPTANCE.md` 办理。阶段 A 使用独立验收库，`moomoo_paper` 限于验收进程。清仓撤单、复核现金及撤销验收许可后，阶段 B 在正式库按同一账户及规格办理联调。部署巡检间隔 60 秒，接电合盖保持运行，启动前复核电源计划和备份时效。
   验收订单与日损益共用独立执行库。调仓及全平的券商备注分别用 `qtR`、`qtF`，正式账本沿用 `qaR`、`qaF`。每次调仓先预演股数和限价，再核对人工许可与金额。转入正式库前核对券商成交、持仓及现金变动。
 - **OpenD 日线摄取**：历史请求逐页间隔 0.55 秒，触发限频后等待 31 秒并按原页键重试一次。缺页或缺票时整批重取。复权重建在写 PIT 前核对增量标的与新增交易日，按重建面板记录健康分和输入标识。首轮部署核对 `us_broad_large` 的最新收盘日及 253 日覆盖。
 - **调度复核**：启动时暂停任务分发，按当前配置移除已关闭的可选任务。任务集核对一致后恢复运行。注册异常或陌生任务进入启动排查，保留调度库并核对部署来源。
 - **实验分账**：策略资金切片用于收益、敞口与回撤。模拟账户的切片变动、模型费用和已核费用净收益分列。观察组在行情健康检查完成后写入主库同目录的独立 `shadow.sqlite`，结算时点、缺口与备份要求见[首轮实验](docs/FORWARD_EXPERIMENT.md)。
-- **资金规模观察**：在部署配置中指定 `AUM_PAIR_STRATEGY_ID` 和 `AUM_PAIR_START_SESSION`（纽约首个决策日，留空停用），`PAPER_AUM=1000000`。预检核对运行策略与父策略编号、`aum_pair` 及 `daily_backup`。正式启动后按[实验协议 §4](docs/FORWARD_EXPERIMENT.md)检查 `aum_pair` 作业、试验登记与首日快照。在“策略与执行 → 资金对照”复核曲线及指纹。暂停时清空起点并重启调度，保留主库登记和同目录 `aum_pair.sqlite`。恢复时核对原起点及连续交易日。
+- **资金规模观察**：2026-12-30 部署配置 `PAPER_AUM=1000000`、`AUM_PAIR_STRATEGY_ID=2`。策略 #2 处于 `approved`，执行模式 `off`。`AUM_PAIR_START_SESSION` 和 `SHADOW_START_SESSION` 留空，按正式纽约决策日分别登记。预检核对运行策略与父策略编号、`aum_pair` 及 `daily_backup`。正式启动后按[实验协议 §4](docs/FORWARD_EXPERIMENT.md)检查 `aum_pair` 作业、试验登记与首日快照。在“策略与执行 → 资金对照”复核曲线及指纹。暂停时清空起点并重启调度，保留主库登记和同目录 `aum_pair.sqlite`。恢复时核对原起点及连续交易日。
 - **资金切片变更**：在执行关闭的停写窗口复核快照及[单份策略的准入与批准](docs/UNATTENDED_START.md)。百万美元执行组使用专用 SIMULATE 账户，内部配对账本分别按 1 万、100 万美元结算。验收合同包含 `aum`、`execution`、`submission`；人工和无人值守许可均按签发时的资金切片逐轮核对。变更时另建验收库，重新核对基线、账号、证据和许可。
 - **资金规模回放**：在独立目录使用 `python -m tools.research.aum_replay`。输入为策略审批快照和 moomoo PIT 副本，输出为 `aum_pair.sqlite`。首次创建与续跑命令见[实验协议 §4](docs/FORWARD_EXPERIMENT.md)。回滚时停用研究命令并保留原目录，部署配置、数据库结构和运行许可沿用原值。
 - **影子调度**：固定代码后将 `SHADOW_START_SESSION` 设为首个纽约交易日，留空关闭。启用时核对 `shadow_experiment` 和 `daily_backup`。调度时区 21:30 后每十分钟检查一次，首拍 21:37。22:45 后行情仍缺失进入严重告警。首日按协议编号登记 9 个假设，绑定首日行情摘要，次日开盘截止。停用调度后继续备份已有归档。
