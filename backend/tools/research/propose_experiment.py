@@ -55,11 +55,19 @@ def propose(report: Path, report_sha256: str, expected_spec_hash: str) -> int:
                     for column, kind in columns.items():
                         if have and column not in have:
                             conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
-                candidate = AlphaRecord(dsl=DSL, hypothesis="12 个月动量实验", status="candidate",
-                                        clock_version=v["clock_version"], ic_metrics=never_evaluated("save")["ic_metrics"])
-                s.add(candidate)
-                s.flush()
-                require(str(candidate.id) == key, "候选编号变化，请重新预演")
+                reuse = r.get("reuse_candidate")
+                if reuse is None:
+                    candidate = AlphaRecord(dsl=DSL, hypothesis="12 个月动量实验", status="candidate",
+                                            clock_version=v["clock_version"], ic_metrics=never_evaluated("save")["ic_metrics"])
+                    s.add(candidate)
+                    s.flush()
+                    require(str(candidate.id) == key, "候选编号变化，请重新预演")
+                else:
+                    require(type(reuse) is int and str(reuse) == key, "复用候选编号与预演有差异")
+                    candidate = s.get(AlphaRecord, reuse)
+                    require(candidate and candidate.clock_version == v["clock_version"] == spec["clock"],
+                            "复用候选缺失或交易时钟变化")
+                    # check_record 在同一事务内复核状态、表达式与正式规格。
                 trials.total += 1
                 trials.updated_at = datetime.utcnow()
                 s.add(TrialRun(run_id=report_sha256, source="momentum_experiment", n=1))

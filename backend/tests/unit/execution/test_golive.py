@@ -224,6 +224,18 @@ def test_shadow_start_requires_observer_and_backup(tmp_path, missing):
     assert missing in result.detail and result.blocking
 
 
+@pytest.mark.parametrize("missing", ["daily_backup", "aum_pair", None])
+def test_aum_pair_needs_its_job_and_backup(tmp_path, missing):
+    (tmp_path / "a.db").touch()
+    jobs = [job for job in [*JOBS, "aum_pair"] if job != missing]
+    _, _, _, _, run = _env(tmp_path, jobs=jobs, aum_pair_start_session="2025-03-07",
+                           aum_pair_strategy_id=2, enable_backup=True)
+    result = _by_name(run())["scheduler_jobs"]
+    assert result.ok == (missing is None), result.detail
+    assert result.blocking
+    assert missing is None or missing in result.detail
+
+
 def test_scheduler_build_failure_is_blocking(tmp_path):
     def boom():
         raise RuntimeError("jobstore locked")

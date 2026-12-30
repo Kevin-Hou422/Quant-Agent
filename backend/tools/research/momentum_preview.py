@@ -122,7 +122,7 @@ def _comparisons(selected, signals, verdict):
     return comparisons
 
 
-def _evaluate() -> dict:
+def _evaluate(reuse_candidate: int | None = None) -> dict:
     boundary = BoundaryStore().status(DATASET)
     if boundary is None or boundary[1] != "registered":
         raise PreviewRefused("需要人工登记的研究边界")
@@ -140,7 +140,14 @@ def _evaluate() -> dict:
             raise PreviewRefused("选择段缺少有效动量信号")
         store = AlphaStore()
         try:
-            key = str(store.save(AlphaResult(dsl=MOMENTUM, hypothesis="12 个月动量隔离预演")))
+            if reuse_candidate is None:
+                key = str(store.save(AlphaResult(dsl=MOMENTUM, hypothesis="12 个月动量隔离预演")))
+            else:
+                candidate = store.get_by_id(reuse_candidate)
+                if (not candidate or candidate.status != "candidate" or candidate.dsl != MOMENTUM
+                        or candidate.clock_version != identify(selected).clock_version):
+                    raise PreviewRefused("复用候选须匹配动量表达式、状态与交易时钟")
+                key = str(candidate.id)
         finally:
             store._engine.dispose()
         # 仅在本次工作副本追加一个研究试验，影子表达式不参与拟合或选优。
@@ -158,14 +165,14 @@ def _evaluate() -> dict:
         raise PreviewRefused("预演规格的成分或摘要核对失败")
     return {
         "proposal_metrics": {"risk_report": cfg.risk_report, "turnover_ann": cfg.turnover_ann},
-        "scope": "isolated_preview", "candidate_id_in_copy": key, "shadow_only": SHADOW,
+        "scope": "isolated_preview", "reuse_candidate": reuse_candidate, "candidate_id_in_copy": key, "shadow_only": SHADOW,
         "input": identify(selected, price_source=settings.price_source).to_dict(),
         "context": ctx.describe(), "factor_gate": factor.to_dict(), "strategy": verdict,
         "comparisons": _comparisons(selected, {key: signal}, verdict),
     }
 
 
-def preview(out: Path) -> dict:
+def preview(out: Path, *, reuse_candidate: int | None = None) -> dict:
     if settings.paper_dataset != DATASET or settings.price_source != "moomoo":
         raise PreviewRefused("首轮评估要求 us_broad_large 和 moomoo")
     live = _sqlite_path_from_url(settings.database_url)
@@ -182,7 +189,7 @@ def preview(out: Path) -> dict:
     with _settings_pointing_at(work):
         os.environ["DATABASE_URL"] = settings.database_url
         try:
-            return _evaluate()
+            return _evaluate() if reuse_candidate is None else _evaluate(reuse_candidate)
         finally:
             if original is None:
                 os.environ.pop("DATABASE_URL", None)
@@ -193,8 +200,9 @@ def preview(out: Path) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="主库目录外的新目录")
+    parser.add_argument("--reuse-candidate", type=int, help="复用已登记的同表达式、同时钟候选编号")
     args = parser.parse_args()
-    report = preview(args.out)
+    report = preview(args.out, reuse_candidate=args.reuse_candidate)
     path = args.out / "momentum_preview.json"
     encoded = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
     with path.open("x", encoding="utf-8") as stream:

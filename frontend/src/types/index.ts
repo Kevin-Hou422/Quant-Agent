@@ -513,3 +513,16 @@ export interface BacktestRunResponse {
     net_returns?: Record<string, number>
   }
 }
+
+export type AumBook = {
+  initial: number; value: number; cash: number; net: number | null; invested: number | null
+  holdings: number | null; turnover: number; fees: number; drawdown: number | null
+  orders: number; filled: number; pending: number
+}
+export type PairedDays = {
+  status: 'current' | 'gap' | 'paused'; strategy_id: number; start: string; last: string; next: string
+  parent_aum: number; days: number; as_of: string; spec_hash: string; trial: string; code: string; tip: string
+  books: { control: AumBook; million: AumBook }
+  curve: { day: string; control: number; million: number; benchmark: number }[]
+}
+export type AumPair = { status: 'disabled' } | { status: 'pending' | 'gap'; start: string } | PairedDays

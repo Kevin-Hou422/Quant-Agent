@@ -36,13 +36,35 @@ class TestSyntheticDrill:
         assert rep["scope"] == "synthetic" and rep["live_restore_verified"] is False
         assert "不等于活库恢复已验证" in rep["note"]
 
-    def test_the_drill_never_touches_the_configured_live_paths(self, tmp_path):
+    def test_the_drill_never_touches_the_configured_live_paths(self, tmp_path, monkeypatch):
+        from contextlib import closing
         from app.config import settings
-        live_db = Path(settings.database_url.split("///", 1)[-1])
-        before = live_db.stat().st_mtime_ns if live_db.exists() else None
+        # 会话共用库的连接可在其他用例结束后才触发 WAL 检查点。为本次演练单设受保护的部署目录。
+        live = tmp_path / "deployment"
+        live.mkdir()
+        for key, filename in [("database_url", "alphas.db"), ("scheduler_db_url", "scheduler.db")]:
+            path = live / filename
+            with closing(sqlite3.connect(path)) as conn:
+                conn.execute("CREATE TABLE protected(id INTEGER PRIMARY KEY)")
+            url = "sqlite:///" + path.as_posix()
+            monkeypatch.setattr(settings, key, url)
+            monkeypatch.setenv(key.upper(), url)
+        pit = live / "pit"
+        pit.mkdir()
+        (pit / "fixture").write_bytes(b"deployment")
+        monkeypatch.setattr(settings, "pit_store_dir", str(pit))
+        monkeypatch.setattr(settings, "backup_dir", str(live / "backups"))
+        monkeypatch.setattr(settings, "shadow_start_session", "2020-01-02")
+        monkeypatch.setattr(settings, "aum_pair_start_session", "2020-01-02")
+
+        def protected_files():
+            return {p.relative_to(live): (p.stat().st_mtime_ns, p.read_bytes())
+                    for p in live.rglob("*") if p.is_file()}
+
+        before = protected_files()
         rep = _drill(tmp_path)
-        assert all(str(tmp_path) in p for p in rep["paths"].values()), rep["paths"]
-        assert (live_db.stat().st_mtime_ns if live_db.exists() else None) == before
+        assert rep["ok"] and all(Path(p).is_relative_to(tmp_path / "drill") for p in rep["paths"].values())
+        assert protected_files() == before
 
 
 class TestRestoreSafety:

@@ -141,11 +141,12 @@ def _window_hash(panel):
                        pd.util.hash_pandas_object(v, index=True).tolist()] for k, v in panel.items()})
 
 
-def _connect(folder, create):
+def _connect(folder, create, *, shared_folder=False):
     folder = Path(folder)
     path = folder / FILENAME
     if create:
-        folder.mkdir(parents=True, exist_ok=False)
+        if not shared_folder:
+            folder.mkdir(parents=True, exist_ok=False)
         path.touch(exist_ok=False)
     _require(not path.is_symlink() and path.is_file() and path.stat().st_nlink == 1,
              "资金账本须为独立文件")
@@ -166,12 +167,12 @@ def _tail(db, metadata):
     return previous, head
 
 
-def advance(folder, source, panel, *, start, version, halt_on_drawdown, create=False):
+def advance(folder, source, panel, *, start, version, halt_on_drawdown, create=False, observation=None):
     """追加一个已检查的收盘窗口。首次创建须显式指定，续跑只接受同日同输入或下一交易日。"""
     _require(spec_hash(source.spec) == source.hash, "源策略指纹有变化")
-    _require(source.aum == CAPITAL["control"] and source.spec["clock"] == "c2"
+    _require(source.aum in CAPITAL.values() and source.spec["clock"] == "c2"
              and source.limits().long_only and not source.limits().target_vol_ann,
-             "仅支持首轮一万美元只做多规格")
+             "首轮采用一万或一百万美元只做多规格")
     contracts = {name: StrategyContract(dict(source.spec, aum=float(amount)))
                  for name, amount in CAPITAL.items()}
     meta = dict(kind="aum-pair-replay-v1", start=start, parent_spec=source.hash,
@@ -182,16 +183,23 @@ def advance(folder, source, panel, *, start, version, halt_on_drawdown, create=F
     _require(len(panel["close"]) == WINDOW and cal.is_trading_day(today), "预热窗口或交易日异常")
     _require(not create or day == start, "首日须与协议一致")
     fingerprint = _window_hash(panel)
-    with closing(_connect(folder, create)) as db, db:
+    if observation:
+        meta.update(kind="aum-pair-forward-v1", strategy_id=observation.strategy_id)
+        observation.bind(meta)
+    with closing(_connect(folder, create, shared_folder=bool(observation))) as db, db:
         db.execute("BEGIN IMMEDIATE")
         if create:
             db.execute("CREATE TABLE protocol(body TEXT NOT NULL, tip TEXT NOT NULL)")
             db.execute("INSERT INTO protocol VALUES (?,?)", (json.dumps(meta), digest(meta)))
             db.execute("CREATE TABLE ledger(day TEXT PRIMARY KEY, body TEXT NOT NULL, stamp TEXT NOT NULL)")
             # 首日计算异常也能按同一协议续跑；两个资金组的日记录仍在同一事务内。
+            if observation:
+                db.execute("CREATE TABLE vintages(day TEXT PRIMARY KEY, payload BLOB NOT NULL)")
             db.commit()
             db.execute("BEGIN IMMEDIATE")
         previous, parent = _tail(db, meta)
+        if observation:
+            observation.check(db, meta, previous)
         if previous and previous["day"] == day:
             _require(fingerprint == previous["input"], "同日输入已修订")
             return previous
@@ -211,7 +219,11 @@ def advance(folder, source, panel, *, start, version, halt_on_drawdown, create=F
         row = dict(day=day, next=str(cal.next_trading_day(today).date()), parent=parent,
                    input=fingerprint, overlap=_window_hash({k: v.iloc[1:] for k, v in panel.items()}),
                    signal=last.to_dict(), books=books)
+        if observation:
+            observation.freeze(db, meta, row, panel, first=previous is None)
         stamp = digest(row)
         db.execute("INSERT INTO ledger VALUES (?,?,?)", (day, json.dumps(row, allow_nan=False), stamp))
         db.execute("UPDATE protocol SET tip=?", (stamp,))
+        if observation:
+            observation.before_commit()
         return row

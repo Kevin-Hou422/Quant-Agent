@@ -239,8 +239,12 @@ def test_recovery_needs_no_unresolved_order_and_the_claimed_order_id():
 
 def test_the_contract_ignores_only_the_account_id():
     base = {"account_id": 1, "limit_band_bps": 50}
-    assert ae.contract_digest(base, {}) == ae.contract_digest({**base, "account_id": 2}, {})
-    assert ae.contract_digest(base, {}) != ae.contract_digest({**base, "limit_band_bps": 60}, {})
+    old = ae.contract_digest(base, {}, aum=10000)
+    assert old == ae.contract_digest({**base, "account_id": 2}, {}, aum=10000.0)
+    assert old != ae.contract_digest({**base, "limit_band_bps": 60}, {}, aum=10000)
+    assert old != ae.contract_digest(base, {}, aum=1000000)
+    for bad in (None, -1, 0, True, "10000", float("nan"), float("inf")):
+        assert ae.contract_of_spec(dict(execution=base, submission={}, aum=bad)) is None
 
 
 @pytest.mark.parametrize("acc_id,foreign", [(None, True), ("x", True), (str(ACC), False), (ACC, False)])

@@ -8,7 +8,7 @@ import type { TradingStatus, PortfolioDiagnostic } from '../../types'
 
 /**
  * FE-TR (Phase TR): 交易现实面板。
- * 把决定"这笔交易在 $10k 散户下到底什么成本/能不能做空/买入力多少/证据够不够"的
+ * 汇总当前账户的交易成本、做空权限、购买力与证据来源等
  * 运行时事实呈现出来 —— 此前只在日志里，用户看不见。
  * 四块：数据源(TR.2) · 交易现实(TR.1) · T3账户(TR.3) · 门分级(TR.4)
  */
@@ -74,7 +74,7 @@ export default function TradingRealityPanel() {
       <div className="flex items-center gap-3 mb-3">
         <Radio size={16} className="text-sky-400" />
         <h2 className="text-sm font-bold text-slate-100">交易现实</h2>
-        <span className="text-[11px] text-slate-500">决定"$10k 散户下能否赚钱"的运行时事实</span>
+        <span className="text-[11px] text-slate-500">交易成本、账户权限与购买力</span>
         <button onClick={refresh} className="ml-auto flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200">
           <RefreshCw size={12} /> 刷新
         </button>

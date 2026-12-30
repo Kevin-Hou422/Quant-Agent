@@ -44,9 +44,9 @@ def world(tmp_path, monkeypatch, recorded):
     from app.db.trial_ledger import BoundaryStore
     db = tmp_path / "alphas.db"
     url = f"sqlite:///{db.as_posix()}"
-    spec = build_spec({"1": "rank(ts_delta(close, 20))"}, {"1": 1.0}, "equal_weight", 1e4, 0.0, settings=_settings())
+    spec = build_spec({"1": "rank(ts_delta(close, 20))"}, {"1": 1.0}, "equal_weight", _settings().paper_aum, 0.0, settings=_settings())
     ss = StrategyStore(db_url=url)
-    sid = ss.save(StrategyConfig(factors=["1"], combo_weights={"1": 1.0}, aum=1e4, status="approved",
+    sid = ss.save(StrategyConfig(factors=["1"], combo_weights={"1": 1.0}, aum=_settings().paper_aum, status="approved",
                                  verdict={"executable_spec": spec, "spec_hash": spec_hash(spec)}))
     ss.start_running(sid, "paper_running", "r", "kevin")
     bs = BoundaryStore(db_url=url)
@@ -76,7 +76,7 @@ def world(tmp_path, monkeypatch, recorded):
     d.confirm_visible(d.send_test_notification(), actor="kevin")
     monkeypatch.setattr(g, "code_items", lambda: [dict(g._item("固定代码提交", True, f"HEAD {HEAD}"),
                                                          head=HEAD, permit_code=CODE)])
-    cfg = {"moomoo_trd_acc_id": 2001, "price_source": "moomoo", "execution_mode": "moomoo_paper", "intraday_watchdog_enabled": True,
+    cfg = {"paper_aum": _settings().paper_aum, "moomoo_trd_acc_id": 2001, "price_source": "moomoo", "execution_mode": "moomoo_paper", "intraday_watchdog_enabled": True,
            "intraday_watchdog_interval_s": 60,
            "risk_target_vol_ann": 0.0}
     args = dict(db=db, dataset=DATASET, settings=cfg, exec_db=edb, evidence=ev, backup_dir=str(bk),
@@ -145,6 +145,14 @@ def test_the_four_conclusions_are_separate(world):
     assert c["unattended"]["verdict"].startswith("可提交") and "人工确认" in c["unattended"]["verdict"]
     assert c["verified"]["verdict"] == "不满足"                                  # 刚开始收证据，没有前向天数
     assert any("verified_active" in b for b in c["verified"]["blockers"])
+
+
+def test_capital_drift_blocks_formal_and_unattended(world):
+    args, _ = world
+    args["settings"]["paper_aum"] *= 2
+    report = g.build(**args)
+    for gate in ("paper", "unattended"):
+        assert sum("资金切片" in b for b in report["conclusions"][gate]["blockers"]) >= 2
 
 
 def test_permit_account_and_running_spec_must_match(world):

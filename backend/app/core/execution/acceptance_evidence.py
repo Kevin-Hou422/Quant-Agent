@@ -16,7 +16,7 @@ acceptance_evidence.py — 现场验收证据的**唯一**判定：验收脚本�
 整份证据还要满足（任何一条不满足 → problems，整体不通过）：
     · 文件存在、每行是完整的 JSON 记录（损坏 / 截断 / 缺字段都算）
     · 每一行：SIMULATE、账户 = 许可的账户、代码版本 = 许可绑定的固定版本（不能 +dirty / unknown）、
-      执行合同 = 运行中策略规格里的 execution / submission（`contract_of_spec`）
+      执行合同 = 运行中策略规格里的 aum / execution / submission（`contract_of_spec`）
     · 没有不认识的场景
 
 执行合同不含 execution.account_id：那是配置里的值（可能是 0 = 自动取），账户由每行实际连上的 acc_id 单独核对。
@@ -27,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -401,25 +402,31 @@ PASSED, FAILED, NOT_COVERED, WAIVED = "passed", "failed", "not_covered", "waived
 _ROW_KEYS = ("at", "scenario", "step", "account", "code_version", "data")
 
 
-def contract_digest(execution: dict, submission: dict) -> str:
+def contract_digest(execution: dict, submission: dict, *, aum: float) -> str:
+    if type(aum) not in (float, int) or not math.isfinite(aum) or aum <= 0:
+        raise ValueError("验收合同需要正数资金切片")
     ex = {k: v for k, v in (execution or {}).items() if k != "account_id"}
-    blob = json.dumps({"execution": ex, "submission": submission or {}}, sort_keys=True, ensure_ascii=False,
+    blob = json.dumps({"aum": float(aum), "execution": ex, "submission": submission or {}}, sort_keys=True, ensure_ascii=False,
                       separators=(",", ":"))
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
 
 def contract_of_settings(settings=None) -> str:
-    """验收时实际生效的执行合同（与规格里的 execution / submission 同一装配）。"""
+    """验收时实际生效的执行合同（与规格里的 aum / execution / submission 同一装配）。"""
     from app.core.portfolio_manager.executable_spec import _execution_section, _submission_section
     if settings is None:
         from app.config import settings
-    return contract_digest(_execution_section(settings), _submission_section(settings))
+    return contract_digest(_execution_section(settings), _submission_section(settings), aum=settings.paper_aum)
 
 
 def contract_of_spec(spec: Optional[dict]) -> Optional[str]:
     if not isinstance(spec, dict) or "execution" not in spec or "submission" not in spec:
         return None
-    return contract_digest(spec["execution"], spec["submission"])
+    try:
+        return contract_digest(spec["execution"], spec["submission"], aum=spec.get("aum"))
+    except (ValueError, OverflowError) as exc:
+        logger.error("执行规格资金切片无效：%s", exc)
+        return None
 
 
 def file_sha256(path) -> Optional[str]:
@@ -505,7 +512,7 @@ def assess(path, *, account: int, code: str, contract: Optional[str], required=R
     if codes:
         problems.append(f"有记录来自别的代码版本：{codes}（要求 {code}）")
     if contract is None:
-        problems.append("没有运行中策略的执行合同（规格的 execution / submission）—— 核对不了验收与规格是否一致")
+        problems.append("没有运行中策略的执行合同（规格的 aum / execution / submission）—— 核对不了验收与规格是否一致")
     else:
         cs = sorted({str(r.get("contract")) for r in rows if r.get("contract") != contract})
         if cs:

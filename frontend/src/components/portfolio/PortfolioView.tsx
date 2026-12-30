@@ -11,6 +11,7 @@ import {
 import type { StrategyConfigItem } from '../../types'
 import TradingRealityPanel from './TradingRealityPanel'
 import ExecutionPanel from './ExecutionPanel'
+import AumComparison from './AumComparison'
 import ForwardPerformance from './ForwardPerformance'
 
 /**
@@ -257,7 +258,7 @@ export function StrategyCard({ cfg, onDecision, busy }: {
   )
 }
 
-type PMTab = 'configs' | 'reality' | 'execution'
+type PMTab = 'configs' | 'reality' | 'execution' | 'aum'
 
 function TabBar({ tab, setTab }: { tab: PMTab; setTab: (t: PMTab) => void }) {
   const item = (t: PMTab, label: string) => (
@@ -273,10 +274,11 @@ function TabBar({ tab, setTab }: { tab: PMTab; setTab: (t: PMTab) => void }) {
     </button>
   )
   return (
-    <div className="flex items-center gap-1 px-4 border-b border-slate-800 bg-slate-950 shrink-0">
+    <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap px-4 border-b border-slate-800 bg-slate-950 shrink-0">
       {item('configs', '策略配置')}
       {item('reality', '交易条件')}
       {item('execution', '执行监控')}
+      {item('aum', '资金对照')}
     </div>
   )
 }
@@ -360,12 +362,12 @@ export default function PortfolioView() {
   const active = useMemo(() => others.filter(c => RUNNING_STATES.includes(c.status)), [others])
 
   // FE-TR / FE-12：交易条件、执行监控作为并列标签页（不再加顶层导航）
-  if (tab === 'reality' || tab === 'execution') {
+  if (tab !== 'configs') {
     return (
       <div className="h-full flex flex-col bg-slate-950">
         <TabBar tab={tab} setTab={setTab} />
         <div className="flex-1 min-h-0">
-          {tab === 'reality' ? <TradingRealityPanel /> : <ExecutionPanel />}
+          {tab === 'aum' ? <AumComparison /> : tab === 'reality' ? <TradingRealityPanel /> : <ExecutionPanel />}
         </div>
       </div>
     )

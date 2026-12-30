@@ -1572,6 +1572,17 @@ def strategy_get(sid: int, sstore=Depends(get_strategy_store)) -> dict:
     return d
 
 
+@router.get("/research/aum-pair", tags=["Strategy"])
+def aum_pair_summary() -> dict:
+    """资金规模配对观察。读取已核对的账本，隔离交易操作及审批。"""
+    from app.config import settings
+    from tools.research.aum_runtime import dashboard
+    try:
+        return dashboard(settings)
+    except Exception as exc:
+        raise HTTPException(status_code=409, detail="资金规模账本或登记异常，请核对研究告警与最近联合快照") from exc
+
+
 @router.get("/strategies/{sid}/forward-performance", tags=["Strategy"])
 def strategy_forward_performance(sid: int, sstore=Depends(get_strategy_store)) -> list:
     """读取正式结算结果。沿用账本对费用、对账和修订的发布判断。"""

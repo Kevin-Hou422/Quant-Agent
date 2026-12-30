@@ -56,6 +56,7 @@ class _StoredPermit(BaseModel):
     expires_at: AwareDatetime
     code_version: str
     price_source: str
+    paper_aum: Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
 class _SupervisedPermit(_StoredPermit):
@@ -167,7 +168,9 @@ def issue(store, *, mode: str, actor: str, reason: str, account: int, hours: flo
     if not (timedelta(0) < life <= cap):
         raise PermitRefused(f"{mode} 许可的有效期要在 (0, {cap}] 之内")
     code = code if code is not None else code_version()
-    permit = {"mode": mode, "actor": actor, "reason": reason, "account": int(account),
+    if not math.isfinite(settings.paper_aum) or settings.paper_aum <= 0:
+        raise PermitRefused("许可需要正数资金切片")
+    permit = {"paper_aum": float(settings.paper_aum), "mode": mode, "actor": actor, "reason": reason, "account": int(account),
               "issued_at": now.isoformat(), "expires_at": (now + life).isoformat(), "code_version": code,
               "price_source": str(getattr(settings, "price_source", "")),
               "max_order_notional": None, "spec_hash": "", "acceptance_evidence": None}
@@ -265,6 +268,8 @@ def evaluate(store, *, account: Optional[int], settings=None, now: Optional[date
     src = str(getattr(settings, "price_source", ""))
     if src != p["price_source"]:
         why.append(f"价格源变了：许可绑定 {p['price_source']!r}，现在是 {src!r}")
+    if p["paper_aum"] != settings.paper_aum:
+        why.append(f"资金切片变更：许可 {p['paper_aum']}，配置 {settings.paper_aum}")
     if p.get("spec_hash"):
         h = spec_hash if spec_hash is not None else _running_spec_hash(settings)
         if h != p["spec_hash"]:

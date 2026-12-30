@@ -155,6 +155,8 @@ OpenD 行情服务 `server_ver=1010`，SDK `10.11.7108`。前复权日线覆盖 
 2. 在 `backend` 使用部署解释器运行 `python -m tools.research.propose_experiment --report <momentum_preview.json> --report-sha256 <复核的文件摘要> --spec-hash <复核的规格摘要>`。登记、兼容列、试验计数与候选共用一个 SQLite 事务。编号、部署或研究依据发生变化时重新预演并提交差异。
 3. 逐表核对后按用户授权办理准入及批准。各步提交操作人、理由和完整 `spec_hash`。决策谱系按步骤保存。登记异常按原事务回滚，提交后整库回退按停写快照恢复步骤办理。
 
+**百万美元执行规格（2026-12-30）**　复用 #1031。副本 #2 仅调整 `aum` 至 1,000,000 美元，规格 `dde8c18e1979ac9d8f8c44b9be4504b933a4ebd86360deeda40e47a1756c18d7`，执行合同 `bae1d3c68db2544a`。严格门与等权比较见[实验协议 §4](FORWARD_EXPERIMENT.md)。预演在 `C:\QuantAgentEnv\preflight-20261230\million`，草案库 `draft.db`，联调副本 `integration-104519`。仅三张表有增量，见[快照核对](STOP_WRITE_SNAPSHOT.md)。联调副本预检通过 21/21，内存调度器注册 11 项，含资金对照、影子实验及每日备份。正式登记按定版后的复算文件单独核对。
+
 **副本差异**：`alpha_records` 追加 `clock_version`、`ic_mean`、`ic_metrics`，1,030 条旧记录原字段一致，新增 #1031 动量候选。`alpha_ic_history` 追加 `clock_version`，`paper_fills` 追加 `traded_weight`、`unfilled_weight`。`trial_ledger` 从 38 到 39，`trial_runs` 新增 1 条。`strategy_configs` 新增 #1，状态 `pending_admit`，审批记录 0 条。Test 曝光 0 次。其余表核对一致。
 
 **副本验收**：`C:\QuantAgentEnv\preflight-20261220\momentum\moomoo-real\run4` 下的 `momentum_preview.json` 文件摘要为 `40702dc9bfbe605c7e35abaa69667f12e5ef10b0cf0871652c11efa972352275`，执行规格哈希与上表一致。待准入副本 `proposal.db`，逐表差异 `delta.json`。单独保留完成实验准入的 `proposed.db`，策略 #1 为 `proposed`，批准记录 0 条，复核材料见 `review.json`。预演时的部署参数差异为 `execution.account_id`，登记时已绑定专用账户。独立演练副本 `acceptance.db`，流程回执 `acceptance.json`。组合按 #1031 处理 970 日，同窗重跑新增 0 日。越级、重复准入、哈希偏差、联合批准启动与证据不足均返回 409。登记前部署库含 1,030 条因子、0 份策略。
@@ -217,14 +219,17 @@ OpenD 行情服务 `server_ver=1010`，SDK `10.11.7108`。前复权日线覆盖 
 - [x] 核对输入异常及现场账户。固定提交通过 1/8，券商委托、成交和在途均为 0。原始证据及检查点见[现场操作单 §2](OPEND_FIELD_ACCEPTANCE.md)。
 - [x] 12 月 28 日复核部署快照与执行库隔离。按部署配置生成 `readiness.json`，执行模式 `off`，人工联调、正式纸交易及无人值守均为 No-Go。阶段 A 的独立判定见 `checkpoint-01/assessment.json`。
 - [x] 新建修订版独立执行库，按同一账户和合同复验输入异常。许可已撤销，首批 5 行证据及验收库副本完成校验。
-- [ ] 按当班许可完成其余七场景与 R1、R6、R8，分列收盘、盘前与盘后行情。
+- [ ] 按百万美元新合同完成八场景与 R1、R6、R8，分列收盘、盘前与盘后行情。
 
 - [x] 验收版本在部署调度库副本上分两次启动，暂停分发。作业数 5 → 9 → 9，巡检间隔 60 秒，补跑截止为下一交易日开盘前 15 分钟。
 - [ ] 阶段 B 记录实际启动首拍、巡检心跳、断线恢复和调度补跑结果。
 - [ ] 核对账户切片、可信峰值、实持敞口、相邻决策与收益区间。分列 `observed_slice_change`、模型费用、券商费用和净收益。详见[实验协议 §2–3](FORWARD_EXPERIMENT.md)。
 - [x] 影子作业完成隔离预演。连续两次启动均保留 9 项任务，试验总数 39 → 48 → 48。影子档案、主库、调度库与 PIT 通过联合恢复，证据见[实验协议 §4](FORWARD_EXPERIMENT.md)。
-- [x] 资金规模配对账本完成 22 个决策日的选择段回放。10,000 与 1,000,000 美元两组同日记账，实际券商执行切片沿用批准的 10,000 美元。
-- [ ] 资金规模正式观察前锁定协议、登记两组共同起点并核对独立作业、输入版本、备份恢复、异常告警和首日归档。见[实验协议 §4](FORWARD_EXPERIMENT.md)。
+- [x] 资金规模配对账本完成 22 个决策日的选择段回放。10,000 与 1,000,000 美元两组同日记账，原版执行规格为 10,000 美元。
+- [x] 资金观察作业、登记、版本冻结、五项联合恢复、告警与前端对照通过隔离验证。[CI #92](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/52537721126) 对应前一版 `f990ac0`。
+- [x] 12 月 30 日核对原版收盘快照 #4 和次日基线，`checkpoint-03` 共 9 行。百万美元配置完成 6 项限价预演。
+- [ ] 固定新版本并确认 CI。停写快照后以 `PAPER_AUM=1000000`、执行关闭、`--reuse-candidate 1031` 复算[百万美元规格](FORWARD_EXPERIMENT.md)。核对预演文件摘要、规格哈希与试验增量，登记新提案并依次办理准入、批准。核对新验收库收盘快照及次日基线。
+- [ ] 固定部署版本，按运行策略填入 `AUM_PAIR_STRATEGY_ID` 和 `AUM_PAIR_START_SESSION`，核对正式首日行情、试验登记、独立作业、账户切片与联合快照。见[实验协议 §4](FORWARD_EXPERIMENT.md)。
 - [ ] 正式起点使用 `SHADOW_START_SESSION`，核查 moomoo、`us_broad_large`、备份和调度配置。确认首日新登记 9 个假设、随机对照单列，保存首次产品备份及通知回执。
 
 - [ ] 使用 `shadow_report` 核对首日归档与 T+2 开盘标签，记录应有决策日、漏记、到期缺项、待成熟和各组共同样本数。2026-12-26 已完成 22 日合成窗口复核，记录见[逐日配对复核](FORWARD_EXPERIMENT.md)。
@@ -251,8 +256,8 @@ python tools\ops\go_no_go.py --db <部署主库路径> --dataset us_broad_large 
 - **签发时**，许可对验收证据逐场景重算，并要求证据与许可一致：
   - 账户（每一行都是这个账户，且是 SIMULATE）。
   - 固定代码版本。
-  - 运行中策略规格里的执行合同（execution / submission）。
-- Go/No-Go 的配置导出按 JSON 类型填写：盘中巡检开关填布尔值，首轮目标波动填数字 0，`intraday_watchdog_interval_s` 填正整数秒。专用 SIMULATE 账户编号 `moomoo_trd_acc_id` 填正整数。核对单按文件身份核验现存的验收库和正式执行库，按运行许可核验验收账户和有效期，人工监督许可核对单笔上限，无人值守许可核对绑定的运行规格。执行监控页显示已签许可的模式与到期时间，以及盘中巡检最近一拍的核查结果。
+  - 运行中策略规格里的执行合同（aum / execution / submission）。
+- Go/No-Go 的配置导出按 JSON 类型填写：盘中巡检开关填布尔值，首轮目标波动填数字 0，`intraday_watchdog_interval_s` 填正整数秒。专用 SIMULATE 账户编号 `moomoo_trd_acc_id` 填正整数。`paper_aum` 填数值 1000000，与策略记录、规格及许可核对。核对单按文件身份核验现存的验收库和正式执行库，按运行许可核验验收账户和有效期，人工监督许可核对单笔上限，无人值守许可核对绑定的运行规格。执行监控页显示已签许可的模式与到期时间，以及盘中巡检最近一拍的核查结果。
 - **签发时**，以下情况拒签：失败、未覆盖（除非写明理由豁免）、文件损坏。
 - **签发后**，许可绑定这份文件的 sha256。Go/No-Go 只认这一份文件；内容相同的另一份文件也不算。
 - **每一轮下单前**，许可都会重新核对以下各项，任何一项失效就停止新增风险并告警：

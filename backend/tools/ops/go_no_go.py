@@ -144,7 +144,7 @@ def db_items(db: Path, dataset: str, settings: dict, ctx: Optional[dict] = None)
                        status = ?
                    )) AS documented FROM records
         """, icm.ICM_VERSION, icm.EVALUATED, icm.NOT_COMPUTED, icm.NEVER_EVALUATED, icm.NO_PROVENANCE)
-        running = _rows(con, "SELECT id, status, verdict FROM strategy_configs WHERE status IN "
+        running = _rows(con, "SELECT id, status, verdict, aum FROM strategy_configs WHERE status IN "
                              "('integration','paper_running','verified_active','active') ORDER BY id")
         boundary = _rows(con, "SELECT * FROM frozen_boundaries WHERE dataset_key = ?", dataset)
         running = [r for r in running if "_error" not in r]
@@ -175,6 +175,10 @@ def db_items(db: Path, dataset: str, settings: dict, ctx: Optional[dict] = None)
             out.append(_item("价格源", src == "moomoo" and settings.get("price_source") == "moomoo",
                              f"规格 {src} / 配置 {settings.get('price_source')}（审计决定 4：正式输入必须是 moomoo）",
                              gates=FORMAL))
+            amount = settings.get("paper_aum")
+            out.append(_item("资金切片", type(amount) in (int, float) and 0 < amount < float("inf")
+                             and amount == spec.get("aum") == r["aum"],
+                             f"批准规格 {spec.get('aum')} / 策略 {r['aum']} / 配置 {amount}", gates=FORMAL))
             out.append(_item("宇宙与执行规则", True,
                              f"数据集 {(spec.get('data') or {}).get('dataset')}、宇宙 {spec.get('universe')}、"
                              f"AUM {spec.get('aum')}、执行 {spec.get('execution')}、提交 {spec.get('submission')}",
@@ -368,6 +372,8 @@ def build(db: Path, dataset: str, settings: dict, exec_db: Optional[Path] = None
             expected = spec_hash(current_spec) if current_spec else None
             items.append(_item("许可绑定的运行规格", bool(expected) and permit.get("spec_hash") == expected,
                                f"许可 {permit.get('spec_hash')} / 运行 {expected}", gates=FORMAL))
+        items.append(_item("许可绑定的资金切片", permit.get("paper_aum") == settings.get("paper_aum"),
+                           f"许可 {permit.get('paper_aum')} / 配置 {settings.get('paper_aum')}", gates=FORMAL))
         configured = settings.get("moomoo_trd_acc_id")
         items.append(_item("许可绑定的专用账户",
                            type(configured) is int and configured > 0 and configured == permit.get("account"),

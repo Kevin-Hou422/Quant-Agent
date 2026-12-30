@@ -170,6 +170,8 @@ def _active_strategy_problem(settings) -> tuple:
     if active is None:
         return False, ("没有 active 策略配置 —— 券商执行只对账、不下单（基准库与未批准组合"
                        "只进模拟账本）。先提出并批准+激活一份策略配置")
+    if getattr(settings, "aum_pair_start_session", "") and active.id != settings.aum_pair_strategy_id:
+        return False, f"资金对照父策略 #{settings.aum_pair_strategy_id} 与运行策略 #{active.id} 有差异"
     factors = [str(f) for f in json.loads(active.factors or "[]")]
     store = AlphaStore(db_url=settings.database_url)
     bad = []
@@ -326,6 +328,10 @@ def run_preflight(
         need = {"daily_trading", "daily_trading_retry"}
         if getattr(settings, "shadow_start_session", ""):
             need.update(("shadow_experiment", "daily_backup"))
+        if getattr(settings, "aum_pair_start_session", ""):
+            from tools.research.aum_runtime import configuration
+            configuration(settings)
+            need.update(("aum_pair", "daily_backup"))
         rep.add("scheduler_jobs", need <= set(ids),
                 f"按当前配置构建的调度器任务：{ids}" + ("" if need <= set(ids)
                                                    else f"（缺 {sorted(need - set(ids))}）"))

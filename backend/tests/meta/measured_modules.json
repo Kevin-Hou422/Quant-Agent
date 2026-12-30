@@ -3,21 +3,23 @@
  "_selection_rule": "一个模块可能有多轮测量。取**同一点数下击杀数最高**的那轮 —— 本项目的工作流只往测试里加断言、不删，故固定点数下击杀率单调不减。不用文件 mtime：多模块批次会在单模块复测之后仍在写盘，mtime 会指错。",
  "_note_state_file_missing": "标了 state_file_missing 的模块：A 档确实测量过（台账有逐条存活分析），但当时的 progress 状态文件后来被清理，数字取自台账而非状态文件。重跑一次即可回到自动生成的口径。",
  "totals": {
-  "modules_with_mutants": 120,
-  "total_points": 3885,
+  "modules_with_mutants": 121,
+  "total_points": 3904,
   "total_survived": 172,
-  "total_killed": 3713
+  "total_killed": 3732
  },
  "modules": {
   "app/core/execution/golive.py": {
-   "points": 2,
+   "points": 5,
    "survived": 0,
-   "killed": 2,
+   "killed": 5,
    "kill_rate": 100.0,
    "tests": [
-    "tests/integration/test_experiment_admission.py"
+    "tests/integration/test_experiment_admission.py",
+    "tests/integration/test_aum_runtime.py",
+    "tests/unit/execution/test_golive.py"
    ],
-   "source": "2026-12-21 实验提案与审批隔离复核，新增 2 点逐点检出。"
+   "source": "2026-12-21 实验提案与审批隔离复核，新增 2 点逐点检出。 2026-12-30 资金对照父策略检查新增 3 点逐一检出。"
   },
   "app/db/experiment.py": {
    "points": 84,
@@ -44,7 +46,11 @@
    "killed": 10,
    "survived": 0,
    "kill_rate": 100.0,
-   "tests": ["tests/integration/test_run_outcome_propagation.py", "tests/integration/test_alerting.py", "tests/unit/execution/test_pretrade_gate.py"],
+   "tests": [
+    "tests/integration/test_run_outcome_propagation.py",
+    "tests/integration/test_alerting.py",
+    "tests/unit/execution/test_pretrade_gate.py"
+   ],
    "source": "2026-11-22 参考价判断 1 点、2026-11-25 重跑告警 8 点及日亏基线告警 1 点均在隔离副本逐点复核；其余现存 20 点仍未测量。"
   },
   "app/agent/_agent.py": {
@@ -1259,7 +1265,9 @@
    "killed": 1,
    "survived": 0,
    "kill_rate": 100.0,
-   "tests": ["tests/unit/db/test_process_lock.py"],
+   "tests": [
+    "tests/unit/db/test_process_lock.py"
+   ],
    "source": "2026-12-08 首次锁文件初始化的 1 个变更点在隔离副本检出，模块其余 17 点待测。"
   },
   "app/db/position_store.py": {
@@ -1371,8 +1379,8 @@
    ]
   },
   "app/tasks/backup.py": {
-   "points": 35,
-   "killed": 35,
+   "points": 36,
+   "killed": 36,
    "survived": 0,
    "kill_rate": 100.0,
    "tests": [
@@ -1384,9 +1392,10 @@
     "tests/integration/test_trial_ledger_edges.py",
     "tests/unit/tasks/test_backup.py",
     "tests/unit/tasks/test_backup_failure_paths.py",
-    "tests/integration/test_shadow_runtime.py"
+    "tests/integration/test_shadow_runtime.py",
+    "tests/integration/test_aum_runtime.py"
    ],
-   "source": "D5 关键路径复核（证据 / 研究计数 / 恢复）：首轮按导入选路 + 存活点补测轮，按变异点取并集 2026-12-26 影子实验调度与联合恢复，14 个新增点在隔离副本逐一检出。",
+   "source": "D5 关键路径复核（证据 / 研究计数 / 恢复）：首轮按导入选路 + 存活点补测轮，按变异点取并集 2026-12-26 影子实验调度与联合恢复，14 个新增点在隔离副本逐一检出。 2026-12-29 资金配对观察，变更行 3 点逐一检出，计划净增 1 点。",
    "all_runs": [
     57.1,
     92.9,
@@ -1469,16 +1478,17 @@
    ]
   },
   "app/tasks/scheduler.py": {
-   "points": 35,
-   "killed": 35,
+   "points": 37,
+   "killed": 37,
    "survived": 0,
    "kill_rate": 100.0,
    "tests": [
     "tests/unit/tasks/test_scheduler_registration.py",
     "tests/integration/test_host_sleep_and_catchup.py",
-    "tests/integration/test_shadow_runtime.py"
+    "tests/integration/test_shadow_runtime.py",
+    "tests/integration/test_aum_runtime.py"
    ],
-   "source": "历史 20 点沿用 progress_c_rerun_2.json；2026-11-25 调度状态新增 9 点在隔离副本逐点复核，本次移除的 2 个旧计划点来自 2026-11-14 的补跑逻辑，原有测试记录未覆盖此范围。 2026-12-25 重启暂停、作业清单比对与异常关闭新增 3 点逐点检出。 2026-12-26 影子实验调度与联合恢复，3 个新增点在隔离副本逐一检出。",
+   "source": "历史 20 点沿用 progress_c_rerun_2.json；2026-11-25 调度状态新增 9 点在隔离副本逐点复核，本次移除的 2 个旧计划点来自 2026-11-14 的补跑逻辑，原有测试记录未覆盖此范围。 2026-12-25 重启暂停、作业清单比对与异常关闭新增 3 点逐点检出。 2026-12-26 影子实验调度与联合恢复，3 个新增点在隔离副本逐一检出。 2026-12-29 资金配对观察，变更行 2 点逐一检出，计划净增 2 点。",
    "all_runs": [
     5.0,
     70.0,
@@ -1769,9 +1779,13 @@
    "killed": 11,
    "survived": 0,
    "kill_rate": 100.0,
-   "tests": ["tests/integration/test_equal_weight_benchmark.py"],
+   "tests": [
+    "tests/integration/test_equal_weight_benchmark.py"
+   ],
    "source": "2026-11-14 只逐点复核本批新增的 11 个基准变异点，11 个均被该测试文件检出；当前模块共 28 点，另 17 点仍未测量，不能把这 11 点的结果当成全模块覆盖。",
-   "all_runs": [100.0]
+   "all_runs": [
+    100.0
+   ]
   },
   "app/db/forward_record.py": {
    "points": 263,
@@ -1832,19 +1846,20 @@
     "tests/integration/test_recovery_drill.py",
     "tests/integration/test_research_context_edges.py",
     "tests/integration/test_trial_ledger_edges.py",
-    "tests/integration/test_shadow_runtime.py"
+    "tests/integration/test_shadow_runtime.py",
+    "tests/integration/test_aum_runtime.py"
    ],
-   "source": "D5 关键路径复核（证据 / 研究计数 / 恢复）：首轮按导入选路 + 存活点补测轮，按变异点取并集 2026-12-26 影子实验调度与联合恢复，2 个新增点在隔离副本逐一检出。",
+   "source": "D5 关键路径复核（证据 / 研究计数 / 恢复）：首轮按导入选路 + 存活点补测轮，按变异点取并集 2026-12-26 影子实验调度与联合恢复，2 个新增点在隔离副本逐一检出。 2026-12-29 资金配对观察，变更行 2 点逐一检出，计划净增 0 点。",
    "all_runs": [
     78.6,
     100.0
    ]
   },
   "app/core/execution/run_permit.py": {
-   "points": 58,
-   "killed": 57,
+   "points": 62,
+   "killed": 61,
    "survived": 1,
-   "kill_rate": 98.3,
+   "kill_rate": 98.4,
    "tests": [
     "tests/integration/test_acceptance_evidence_binding.py",
     "tests/integration/test_alert_persistence.py",
@@ -1856,15 +1871,16 @@
     "tests/integration/test_simulate_acceptance.py",
     "tests/integration/test_watchdog_coverage.py"
    ],
-   "source": "复审 21cd90b 后关键路径原有 48 点；本批巡检启用检查新增 2 点在隔离副本逐点复核，全部由 TestHeartbeatForUnattended 检出。50 点为结果并集，原有 48 点本批未重测。 2026-12-07 本批 12 个变更点在隔离副本逐点检出。本次替换的 4 个原计划点按已测扣减。",
+   "source": "复审 21cd90b 后关键路径原有 48 点；本批巡检启用检查新增 2 点在隔离副本逐点复核，全部由 TestHeartbeatForUnattended 检出。50 点为结果并集，原有 48 点本批未重测。 2026-12-07 本批 12 个变更点在隔离副本逐点检出。本次替换的 4 个原计划点按已测扣减。 2026-12-30 资金切片绑定新增 4 点逐一检出。",
    "all_runs": [
     87.8,
-    97.9
+    97.9,
+    100.0
    ]
   },
   "app/core/execution/acceptance_evidence.py": {
-   "points": 140,
-   "killed": 140,
+   "points": 143,
+   "killed": 143,
    "survived": 0,
    "kill_rate": 100.0,
    "tests": [
@@ -1874,9 +1890,10 @@
     "tests/integration/test_run_permit.py",
     "tests/integration/test_simulate_acceptance.py"
    ],
-   "source": "复审 21cd90b 之后的关键路径复核：首轮按导入选路（不含 tests/meta）+ 存活点补测轮（逐点施加同一变异、只跑新补的用例），按变异点取并集；点数按现行源码（补测时删掉的冗余写法不再产生点）。2026-12-27 DAY 动作及采样时钟新增 4 点逐一检出，替换原收盘判定 1 点。",
+   "source": "复审 21cd90b 之后的关键路径复核：首轮按导入选路（不含 tests/meta）+ 存活点补测轮（逐点施加同一变异、只跑新补的用例），按变异点取并集；点数按现行源码（补测时删掉的冗余写法不再产生点）。2026-12-27 DAY 动作及采样时钟新增 4 点逐一检出，替换原收盘判定 1 点。 2026-12-30 资金切片绑定新增 3 点逐一检出。",
    "all_runs": [
     74.1,
+    100.0,
     100.0
    ]
   },
@@ -1978,7 +1995,9 @@
     "tests/unit/execution/test_opend_quota.py"
    ],
    "source": "2026-12-27 OpenD 查询限频新增点逐一实测。网关原有 44 点列入历史差额。",
-   "all_runs": [100.0]
+   "all_runs": [
+    100.0
+   ]
   },
   "app/core/execution/opend_quota.py": {
    "points": 6,
@@ -1989,7 +2008,22 @@
     "tests/unit/execution/test_opend_quota.py"
    ],
    "source": "2026-12-27 OpenD 查询限频新增点逐一实测。",
-   "all_runs": [100.0]
+   "all_runs": [
+    100.0
+   ]
+  },
+  "app/tasks/aum_pair.py": {
+   "points": 6,
+   "killed": 6,
+   "survived": 0,
+   "kill_rate": 100.0,
+   "tests": [
+    "tests/integration/test_aum_runtime.py"
+   ],
+   "source": "2026-12-29 资金配对观察，变更行 6 点逐一检出，计划净增 6 点。",
+   "all_runs": [
+    100.0
+   ]
   }
  },
  "proof_reconciliation": {
@@ -2033,9 +2067,9 @@
  },
  "measurement_scope": {
   "_doc": "**已测量的 1980 个点是在旧变异器集合下枚举的。** 外部审计 2026-09-15 用四个微型探针证明那套算子有系统性缺口（`x >= .70` / `x / w` / `a+b` 各 0 个变异点，`a + b + c` 只变第一个加号）。算子补齐后同一份源码枚举出 2843 个点 —— 多出来的这些**从未测量**。写在这里是为了它不会被新数字盖过去。",
-  "measured_points": 3885,
+  "measured_points": 3904,
   "measured_under": "MUTATORS v1（13 个算子，每行每算子只取第一处匹配）",
-  "current_plan_points": 6280,
+  "current_plan_points": 6299,
   "current_plan_under": "MUTATORS v2（22 个算子，枚举每行的全部匹配位置）",
   "unmeasured_points": 2395,
   "newly_in_scope_modules": [
@@ -2094,8 +2128,8 @@
     "now_planned": 30
    },
    "app/tasks/scheduler.py": {
-    "measured": 35,
-    "now_planned": 68
+    "measured": 37,
+    "now_planned": 70
    },
    "app/core/benchmark.py": {
     "measured": 11,
@@ -2648,6 +2682,18 @@
    }
   ],
   "critical_path_review": [
+   {
+    "group": "2026-12-30 验收合同、运行许可与资金对照预检",
+    "baseline": "f990ac0",
+    "method": "MUTATORS v2 隔离副本逐点复核。验收合同 3 点、运行许可 4 点、预检 3 点全部检出。变异前后原始用例均通过。",
+    "scope": "计划 6299 点，已测 3904 点，差额 2395 点。"
+   },
+   {
+    "group": "2026-12-29 资金规模配对调度和联合快照",
+    "baseline": "f990ac0",
+    "method": "MUTATORS v2 隔离副本逐点复核，资金作业 6 点、调度 2 点、备份 3 点和恢复 2 点全部由 test_aum_runtime.py 检出。含改写复测 4 点，新增 9 点。各组原始用例在变异前后均通过。",
+    "scope": "计划 6289 点，已测 3894 点，差额 2395 点。"
+   },
    {
     "group": "2026-12-26 影子调度、登记与联合恢复",
     "baseline": "fbce486",

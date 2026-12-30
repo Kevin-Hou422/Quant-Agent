@@ -80,10 +80,11 @@ def restore_snapshot(snapshot_dir: Path, target_dir: Path) -> dict:
     dbs = sorted(snap.glob("*.db"))
     if not dbs:
         raise RestoreRefused(f"快照 {snap} 里没有数据库文件")
-    from tools.research.shadow_registration import ARCHIVE, check_recovered
+    from tools.research.archive_backup import ARCHIVES, check_recovered
     from app.tasks.snapshot_manifest import read_manifest
-    if (snap / ARCHIVE).is_file():
-        dbs.append(snap / ARCHIVE)
+    for archive in ARCHIVES:
+        if (snap / archive).is_file():
+            dbs.append(snap / archive)
     target = Path(target_dir)
     target.mkdir(parents=True, exist_ok=True)
     integrity: Dict[str, str] = {}
@@ -95,13 +96,14 @@ def restore_snapshot(snapshot_dir: Path, target_dir: Path) -> dict:
     if (snap / PIT_ARCHIVE).exists():
         pit = target / PIT_DIRNAME
         shutil.unpack_archive(str(snap / PIT_ARCHIVE), str(pit), "zip")
-    shadow = None
+    bindings = {}
     try:
-        shadow = check_recovered(target, integrity, read_manifest(snap) or {})
+        bindings = check_recovered(target, integrity, read_manifest(snap) or {})
     except Exception as exc:
-        logger.error("[restore] 影子归档恢复核验失败: %s", exc)
+        logger.error("[restore] 研究归档恢复核验失败: %s", exc)
         integrity["shadow_binding"] = str(exc)
-    return {"ok": all(v == "ok" for v in integrity.values()), "target": str(target), "shadow": shadow,
+    return {"ok": all(v == "ok" for v in integrity.values()), "target": str(target), "shadow": bindings.get("shadow"),
+            "aum_pair": bindings.get("aum_pair"),
             "databases": [d.name for d in dbs], "integrity": integrity,
             "pit_dir": str(pit) if pit is not None else None}
 

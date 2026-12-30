@@ -4,7 +4,7 @@ import type {
   WorkflowResponse, DatasetInfo, WalkForwardResult, DatasetHealth, DatasetFundamentals,
   RegimeInfo, AlphaDashboardRow, ICHistoryData, SchedulerStatus, PaperPnLData,
   PendingAlpha, AlphaDecision, StrategyConfigItem, TradingStatus, PortfolioDiagnostic,
-  ExecutionStatus, FidelityReport, ForwardPerformanceDay,
+  ExecutionStatus, FidelityReport, ForwardPerformanceDay, AumPair,
 } from '../types'
 
 const http = axios.create({ baseURL: '/api', timeout: 120_000 })
@@ -75,6 +75,8 @@ export const apiFetchStrategiesPending = () =>
 
 export const apiFetchStrategies = (status?: string, limit = 100) =>
   http.get<StrategyConfigItem[]>('/strategies', { params: { status, limit } })
+
+export const apiFetchAumPair = () => http.get<AumPair>('/research/aum-pair')
 
 export const apiFetchForwardPerformance = (sid: number) =>
   http.get<ForwardPerformanceDay[]>(`/strategies/${sid}/forward-performance`)

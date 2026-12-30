@@ -132,7 +132,7 @@ def run_snapshot_drill(snapshot_dir: Path, work_dir: Path) -> dict:
             "cross_item_consistent": (man or {}).get("cross_item_consistent"),
             "consistency": (man or {}).get("consistency"), "quiet_window": (man or {}).get("quiet_window", {}).get(
                 "changed_during_backup"),
-            "databases": dbs, "shadow": rs.get("shadow"),
+            "databases": dbs, "shadow": rs.get("shadow"), "aum_pair": rs.get("aum_pair"),
             "pit_files_checked": len(want), "pit_mismatches": pit_bad,
             "live_restore_verified": ok, "problems": problems,
             "note": ("恢复只在隔离目录里做；把恢复结果换回活库是另一回事，要你看过差异后另行确认。恢复后上线前还要与券商对账"

@@ -82,11 +82,11 @@ def backup_health(backup_dir: Optional[str] = None, now: Optional[datetime] = No
     if now - at > BACKUP_MAX_AGE:
         return False, f"最近一次成功备份在 {rec['at']}，超过 {BACKUP_MAX_AGE} 没有新的备份", True
     try:
-        from tools.research.shadow_registration import check_receipt
-        check_receipt(root, rec, getattr(settings, "shadow_start_session", ""), at)
+        from tools.research.archive_backup import check_receipt
+        check_receipt(root, rec, settings, at)
     except Exception as exc:
-        logger.error("[backup] 影子联合备份核对失败: %s", exc)
-        return False, f"影子联合备份核对失败：{exc}", True
+        logger.error("[backup] 研究联合备份核对失败: %s", exc)
+        return False, f"研究联合备份核对失败：{exc}", True
     return True, f"最近一次备份 {rec['at']} 成功：{rec.get('snapshot_dir')}", True
 
 
@@ -165,6 +165,7 @@ def _committed_state(main_db: Optional[Path], sch_db: Optional[Path], pit: Optio
         return {"sha256": main["sha256"], "size": main["size"],
                 "wal": None if no_frames else {"sha256": wal["sha256"], "size": wal["size"]}}
     return {"main_db": db(main_db), "scheduler_db": db(sch_db),
+            "aum_pair": db(main_db.with_name("aum_pair.sqlite")) if main_db else None,
             "shadow": db(main_db.with_name("shadow.sqlite")) if main_db else None,
             "pit_store": _file_digests(pit) if pit is not None and pit.exists() else None}
 
@@ -174,7 +175,7 @@ def run_daily_backup(backup_dir: Optional[str] = None,
                      database_url: Optional[str] = None, scheduler_db_url: Optional[str] = None,
                      pit_store_dir: Optional[str] = None) -> BackupResult:
     """
-    每日快照：主库 + 调度库 + PIT 全量 + 已登记影子归档。放进 `backup_dir`（建议指向云盘同步目录——
+    每日快照：主库 + 调度库 + PIT 全量 + 已登记影子与资金配对归档。放进 `backup_dir`（建议指向云盘同步目录——
     快照是静态文件，同步是安全的；活库则必须留在非同步盘）。
     任一环节失败都记进 errors 并让 ok=False（不静默"成功"）。
     database_url / scheduler_db_url / pit_store_dir：缺省取 settings（恢复演练用它们指向隔离的合成数据）。
@@ -245,7 +246,8 @@ def run_daily_backup(backup_dir: Optional[str] = None,
             from app.core.data_engine import market_calendar as cal
             archive = main_db.with_name(ARCHIVE)
             frozen = snap / main_db.name
-            start = getattr(settings, "shadow_start_session", "")
+            from tools.research.archive_backup import configured_start
+            start = configured_start(settings, main_db, "shadow_start_session")
             if archive.is_file() or has_trial(frozen) or (
                     start and str(cal.last_closed_session(datetime.now(timezone.utc)).date()) >= start):
                 if not archive.is_file() or archive.is_symlink():
@@ -260,6 +262,13 @@ def run_daily_backup(backup_dir: Optional[str] = None,
             logger.error("[backup] 影子归档与主库联合校验失败: %s", exc)
             res.ok = False
             res.errors.append(f"shadow: {exc}")
+        try:
+            from tools.research.archive_backup import backup_pair, configured_start
+            backup_pair(main_db, sch_db, snap, manifest, res, configured_start(settings, main_db, "aum_pair_start_session"))
+        except Exception as exc:
+            logger.error("[backup] 资金账本与主库联合校验失败: %s", exc)
+            res.ok = False
+            res.errors.append(f"aum_pair: {exc}")
 
     try:
         after = _committed_state(main_db, sch_db, pit)

@@ -39,6 +39,25 @@ def _supervised(e, hours=8.0, cap=1e9, account=ACC):
                     max_order_notional=cap, settings=e.settings, now=e.clock())
 
 
+def test_invalid_capital_refused_at_issue_and_reload(tmp_path):
+    e = _guarded(tmp_path)
+    permit = _supervised(e)
+    for amount in (0., -1., float("inf"), float("nan")):
+        e.settings.paper_aum = amount
+        with pytest.raises(rp.PermitRefused, match="资金切片"):
+            _supervised(e)
+        assert rp.parse_permit(json.dumps(dict(permit, paper_aum=amount))).get("corrupt")
+    assert rp.current(e.es) == permit
+
+
+def test_supervised_permit_cannot_move_to_another_sleeve(tmp_path):
+    e = _guarded(tmp_path, _settings(paper_aum=10000.0))
+    _supervised(e)
+    e.settings.paper_aum = 1_000_000.0
+    decision = rp.evaluate(e.es, account=ACC, settings=e.settings, now=e.clock())
+    assert not decision.allowed and any("资金切片" in reason for reason in decision.reasons)
+
+
 def test_without_a_permit_no_order_is_sent_but_reconciliation_still_runs(tmp_path):
     e = _guarded(tmp_path)
     rep = _cycle(e, D1)

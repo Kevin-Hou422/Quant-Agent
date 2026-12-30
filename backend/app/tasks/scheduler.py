@@ -555,6 +555,13 @@ def create_scheduler(
                       id="shadow_experiment", name="影子实验冻结与结算", replace_existing=True,
                       max_instances=1, coalesce=True, misfire_grace_time=300)
 
+    if settings.aum_pair_start_session:
+        from app.tasks.aum_pair import aum_pair_job
+        sched.add_job(aum_pair_job,
+                      trigger=CronTrigger(minute="9,19,29,39,49,59", timezone=timezone),
+                      id="aum_pair", name="资金规模配对观察", replace_existing=True,
+                      max_instances=1, coalesce=True, misfire_grace_time=300)
+
     # 每日一致性快照备份（前向数据不可再生 —— 丢了买不回来）
     try:
         from app.config import settings
@@ -584,7 +591,7 @@ def start_scheduler(db_url: Optional[str] = None, timezone: str = "UTC"):
     try:
         optional = {"daily_trading", "daily_trading_retry", "daily_trading_catchup",
                     "monthly_cost_calibration", "nightly_discovery", "daily_backup",
-                    "intraday_watchdog", "shadow_experiment"}
+                    "intraday_watchdog", "shadow_experiment", "aum_pair"}
         stale = {job.id for job in candidate.get_jobs()} - expected
         for job_id in stale & optional:
             candidate.remove_job(job_id)

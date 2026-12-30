@@ -26,13 +26,13 @@ from tests.conftest import _make_dataset
 from tools.research.propose_experiment import propose
 
 
-def setup_report(monkeypatch, account=42):
+def setup_report(monkeypatch, account=42, *, aum=10000):
     for k, value in dict(paper_dataset=ex.DATASET, price_source="moomoo", moomoo_trd_acc_id=account,
-                         tr_experiment_mode=True, execution_mode="off", paper_aum=10000,
+                         tr_experiment_mode=True, execution_mode="off", paper_aum=aum,
                          trading_allow_short=False, trading_broker="moomoo_us").items():
         monkeypatch.setattr(settings, k, value)
     design = register_design(now=pd.Timestamp("2020-01-01"))
-    spec = build_spec({"1": ex.DSL}, {"1": 1.0}, "ic_weighted", 10000, 0.01)
+    spec = build_spec({"1": ex.DSL}, {"1": 1.0}, "ic_weighted", aum, 0.01)
     h = spec_hash(spec)
     segment = dict(evaluated=True, passed=False, segments=[dict(days=10)] * 5, scored_days=50,
                    sharpe=1.0, deflated_sharpe=0.35, t_stat=1.5)
@@ -103,12 +103,12 @@ def test_admission_boundaries(monkeypatch):
     evaluate(r)
 
 
-def prepare(tmp_path, monkeypatch):
+def prepare(tmp_path, monkeypatch, *, aum=10000):
     db = tmp_path / "copy.db"
     url = "sqlite:///" + db.as_posix()
     monkeypatch.setattr(settings, "database_url", url)
     monkeypatch.setenv("DATABASE_URL", url)
-    r = setup_report(monkeypatch)
+    r = setup_report(monkeypatch, aum=aum)
     BoundaryStore().register(ex.DATASET, pd.Timestamp("2026-12-14"), "reviewer", "freeze")
     TrialLedger().add(1)
     ss = StrategyStore()
@@ -142,6 +142,34 @@ def test_proposal_rolls_back_old_schema_and_trial(tmp_path, monkeypatch):
     with pytest.raises(IllegalStrategyTransition):
         propose(path, sha, proof["spec_hash"])
     assert TrialLedger().total() == 2 and len(a.query()) == len(ss.query()) == 1
+
+
+def test_new_scale_reuses_candidate_and_preserves_prior_spec(tmp_path, monkeypatch):
+    ss, a, path, sha, proof = prepare(tmp_path, monkeypatch)
+    first = propose(path, sha, proof["spec_hash"])
+    original = ss.get(first).verdict
+    r = setup_report(monkeypatch, aum=1_000_000)
+    r["strategy"]["n_trials"] = r["factor_gate"]["n_trials"] = 3
+
+    def submit(candidate):
+        r["reuse_candidate"] = candidate
+        path.write_text(json.dumps(r), encoding="utf8")
+        return propose(path, hashlib.sha256(path.read_bytes()).hexdigest(), r["strategy"]["spec_hash"])
+
+    for bad in (True, "1", 2):
+        with pytest.raises(IllegalStrategyTransition):
+            submit(bad)
+    with sqlite3.connect(tmp_path / "copy.db") as conn:
+        conn.execute("UPDATE alpha_records SET clock_version='c1'")
+    with pytest.raises(IllegalStrategyTransition):
+        submit(1)
+    assert TrialLedger().total() == 2
+    with sqlite3.connect(tmp_path / "copy.db") as conn:
+        conn.execute("UPDATE alpha_records SET clock_version=?", (r["strategy"]["clock_version"],))
+    second = submit(1)
+    assert second != first and ss.get(first).verdict == original
+    assert ss.get(second).status == "pending_admit" and ss.get(second).aum == 1_000_000
+    assert len(a.query()) == 1 and TrialLedger().total() == 3
 
 
 def test_experiment_lifecycle(tmp_path, monkeypatch):

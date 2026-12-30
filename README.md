@@ -328,10 +328,8 @@ portfolio construction.
   | `crypto_major` / `crypto_alt` | 23 / 26 | Global |
 
   > `us_broad_large` is capped at ~95 names because a free moomoo account allows **100 historical-K
-  > line symbols per month**. At the current $10k paper AUM the binding constraint is capital, not
-  > breadth (only 10–30 names can be held), and forward paper accumulates its own data after the
-  > initial backfill. Raising AUM later requires revisiting universe size, quota strategy, capacity
-  > modelling and concentration limits together — documented in the roadmap.
+  > line symbols per month**. The $10k and $1M books share the same universe.
+  > Track whole-share rounding, participation, market impact and concentration at each scale.
 
 ---
 
@@ -736,6 +734,14 @@ signal and keep separate orders, fills, cash, holdings and costs. The replay rea
 approval snapshot and historical moomoo data before the frozen Test boundary. The
 [experiment protocol](backend/docs/FORWARD_EXPERIMENT.md) covers sizing, settlement and restart.
 
+For prospective observation, set `AUM_PAIR_START_SESSION` to the first New York decision date
+and `AUM_PAIR_STRATEGY_ID` to the approved parent. A blank start date disables scheduling.
+The observer reads the formal decision and its point-in-time market data, registers one size
+hypothesis and writes a separate ledger beside the main database. Daily backups include the
+ledger and frozen prices. The portfolio workspace displays both simulations and an equal-weight
+benchmark. The planned moomoo SIMULATE allocation is $1,000,000. The $10,000 book runs
+internally. The $1,000,000 internal book provides a same-size reference for broker fills.
+
 **`backend/scheduler_jobs.db`** (`SCHEDULER_DB_URL`) — APScheduler jobstore.
 **`backend/pit_store/`** — point-in-time parquet vintages (gitignored).
 
@@ -872,7 +878,11 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   rejected a 30% price discrepancy before submission. The remaining seven require broker evidence.
   On December 28, [CI #91](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/52305863189) passed on `29e7319`. The dedicated SIMULATE account
   passed the price check again with shared OpenD query limits. The new release has its own
-  acceptance database and five evidence records. Coverage stands at 1/8. Compare regular-session
+  acceptance database. The third checkpoint contains nine records and covers one of eight scenarios.
+  On December 30 the prior close qualified as the next session's loss baseline. The new $1M proposal
+  reused candidate #1031 and passed 21 preflight checks on an integration copy. The deployed $10k
+  strategy remains approved with execution off. The $1M contract requires a fresh set of eight
+  scenarios, a separate acceptance database and permits bound to the allocation. Compare regular-session
   prices with extended-hours fields and snapshot times. Preview whole shares and limit prices before
   submitting supervised orders, then reconcile the account before switching execution databases.
   The deployment interpreter matches all 104 locked versions. Historical IC values
@@ -883,11 +893,13 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   as the final request date and applies the configured embargo. The 2026-12-20 moomoo run covered 95 stocks
   and 990 sessions, with 970 selection days and zero Test exposures. Momentum remains a candidate after
   three positive folds out of five valid folds (DSR 0.0343, Sharpe t-statistic 0.3587). Scoring starts
-  after 252 warm-up sessions. The frozen long-only portfolio earned experimental grade B (718 sessions,
+  after 252 warm-up sessions. The original $10k long-only portfolio earned experimental grade B (718 sessions,
   Sharpe 1.4628). The single-factor walk-forward procedure estimates execution costs and the rebalance
   band on each training window. Across 575 out-of-sample sessions it returned 26.96% versus 40.82% for
   the equal-weight universe (Sharpe 1.1958, DSR 0.3358, t-statistic 1.8063). Both strategy gates fell
-  below their thresholds. On 2026-12-21 a restored copy completed the experimental approval sequence
+  below their thresholds. The $1M preview on the same panel returned 39.65% versus 40.82% across the
+  same 575 sessions (Sharpe 0.9996, DSR 0.2423, t-statistic 1.5099). The new proposal retained grade B
+  with both strict gates below threshold. On 2026-12-21 a restored copy completed the experimental approval sequence
   and a 970-session ledger replay. The local `tools.research.propose_experiment` command registers a
   reviewed report as pending_admit. Admission applies to one configuration, its dedicated SIMULATE
   account and the frozen candidate ID. Strict results remain attached to the proposal. Experimental
