@@ -100,19 +100,38 @@
 | 21:00 | 新库对账 `baseline`，现金及资产 1,000,000 美元，持仓和近七日委托为 0。初始快照 #1 采于纽约 08:00:02。首个检查点 `checkpoint-01` 共 1 行，SHA-256 `3592cf3d3d19a0ace34f6d8e165ee57c79f79ca95e716232f02a4fe086566366` |
 | 21:01–21:02 | 6 只股票原始收盘价与快照 `last_price` 一致。四张常规预演单各 1 股，限价合计 1,225.41 美元。GOOGL 偏移 30% 的报价检查预期为 `quote_mismatch`。另核对 BAC 2 股限额及外部单预演。见 `baseline/preview.json` |
 
-开工顺序：核对固定提交、证据前缀、备份时效、账户及切片，签当班人工许可，按 `SIMULATE_ACCEPTANCE.md` 重新预演股数、限价及金额。跨班前复查许可到期时刻。
+**百万美元复验（纽约 2026-12-31）**　[CI #94](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/52798236750) 三项通过，文档提交 `689263b`。现场沿用 `f15114644ba2`、原合同与独立执行库。批准状态副本预检 20/21，券商层通过，运行槽位空闲。见 `baseline/gate-1231-155922/preflight.json`。验收场景、凭据绑定、运行许可、OpenD 查询额度与执行库结构五组回归共 154 项通过。复核记录见 `baseline/offline-tests-1231/tests.log`。
+
+| 纽约时间 | 结果 |
+|---|---|
+| 10:58–11:00 | AAPL、MSFT、NVDA、AMZN、GOOGL 间隔 60 秒采样三次。各票常规盘时间与成交量逐拍前进。空仓预采样见 `baseline/open-20261231-3ticks` |
+| 10:59:53–10:59:56 | 人工许可上限 600 美元、1 股。GOOGL 参考价偏移 30%，逐单拒绝原因 `quote_mismatch`。验收库登记 1 条风控拒单，许可已撤销 |
+| 11:00 | 新进程复核现金、总资产各 1,000,000 美元，持仓、在途、成交及近七日委托均为 0。输入异常通过，现场 1/8。`checkpoint-03` 封存 3 行，SHA-256 `33fc0641c7e0d8f75605fd0a5a96acf026caac17a6fbc8174e95d0541419c4dc` |
+
+**时段缺口**　纽约 12 月 30 日盘中和收盘后两次取证均超窗。快照 #1 采于盘前，12 月 31 日触发 `daily_loss_baseline_unavailable`。北京时间 12 月 31 日 05:15–07:15 的桌面心跳日志记录 120 次连接超时及 1 次网络切换。窗口与主机记录摘要见 `baseline/host-review-1231.json`。
+
+开工顺序：核对固定提交、证据前缀、备份时效、账户及切片，签当班人工许可，本轮四张常规单逐张限定 600 美元、1 股，按 `SIMULATE_ACCEPTANCE.md` 重新预演股数、限价及金额。跨班前复查许可到期时刻。
 
 ## 3. 三个交易日的安排
 
 按纽约交易日排期。新版首个 T 收盘后在独立验收库做一次对账。核对账户、现金、持仓、委托历史、市场日期和采集时刻，确认 `trusted_before(T+1)` 及 `close_snapshot_eligible`。T+1 盘前复核日亏基线和当班许可，按最新 T 日收盘参考价逐票重算股数，再提交监督委托。收盘快照在下一交易日开盘前取得；每个收盘窗口按实际成交进度顺延。
 
-**本轮值班时点（北京时间）**　12 月 30 日盘前复核账户与报价，22:32 采集盘中三拍，12 月 31 日 05:15 核对纽约 12 月 30 日收盘。按[交易所日历](https://www.nyse.com/trade/hours-calendars)与项目日历核窗。使用固定现场版，盘前初始基线与收盘日亏基线分列。持仓 R6、监督委托和成交回报分别取证。
+**本轮值班时点（北京时间）**　按[交易所日历](https://www.nyse.com/trade/hours-calendars)与项目日历核窗。纽约 12 月 31 日常规盘收盘对应北京时间 1 月 1 日 05:00，下一交易日开盘对应 1 月 4 日 22:30。
+
+| 北京时间（2027 年） | 核对项 |
+|---|---|
+| 1 月 1 日 05:15、05:45、06:45 | 核对账户及订单历史，副本对账通过后记一次收盘快照。已有合格快照时复核检查点。已认领且取证中断时，核清验收库、原始记录与券商回报后处理 |
+| 1 月 4 日 20:15 | 取产品备份，核对主库、调度库及 PIT |
+| 1 月 4 日 20:45、21:15 | 在副本按实际盘前时钟复核可信快照、日收益、账户及独立报价。监督委托另按当班许可办理 |
+| 1 月 4 日 22:32 | 连续三拍核对持仓、委托、独立报价及行情时间。DAY 场景按委托号与原始备注另取盘中快照 |
+
+本机 Windows 任务前缀 `QuantAgent-StageA-f151146-`。固定现场目录保存 `observer.py`、`preopen_backup.py`，任务启动时核对文件摘要。当前 Windows 用户保持登录，OpenD 在线。查 `baseline/timer-*.log`、任务退出码及对应时段凭据。1 月 1 日 00:03:03 触发副本试跑，OpenD 对账及行情查询通过，退出码 0。收盘任务使用一次性认领，监督委托和许可由当班操作人执行。
 
 每个场景用**不同的票**，避免互相干扰。证据统一写在验收执行库同目录的 `simulate_acceptance.jsonl`。
 
 | 时点 | 做什么 |
 |---|---|
-| T 收盘后 | `submit_and_fill`、`day_order_across_sessions`、`restart_dedup`（两次 cycle）、`crash_recovery`（含新进程 reconcile 与再 cycle）、`input_anomaly` |
+| T 收盘后至 T+1 开盘前，日亏基线复核通过后 | `submit_and_fill`、`day_order_across_sessions`、`restart_dedup`（两次 cycle）、`crash_recovery`（含新进程 reconcile 与再 cycle）、`input_anomaly` |
 | T+1 盘中 | `day_order_across_sessions` 盘中 snapshot。`partial_fill_then_cancel`：挑流动性一般的票，限价贴盘口下单，部分成交后 cancel。额外核对 R6（第 4 节） |
 | T+1 收盘后 | 各场景 snapshot / reconcile。先核对系统委托终态、成交量及 clean 对账，保存结果 |
 | 独立窗口 | `unknown_order`：先 reconcile，再 external-order。成交后 reconcile、cycle，核对差异拦截，人工查清后 accept。复核持仓及在途单，再执行 `kill_switch_flatten` 的 engage |

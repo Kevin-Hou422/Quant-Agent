@@ -883,7 +883,11 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   passed on `f151146`. The deployment registered and approved strategy #2 for $1M using candidate
   #1031. Strategy #1 retains its original approval. Execution is off. Preflight passed 20 of 21
   checks with the strategy slot idle and all 21 on an integration copy. A fresh SIMULATE acceptance
-  database holds the opening account baseline. The eight scenarios use permits bound to the allocation. Compare regular-session
+  database holds the opening account baseline. [CI #94](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/52798236750)
+  passed on `689263b`. On December 31 the $1M acceptance run passed the price anomaly check
+  (1/8). The broker reported zero orders and fills. The supervised permit was revoked.
+  [Field procedures](backend/docs/OPEND_FIELD_ACCEPTANCE.md) cover the prior close, the pre-open
+  loss baseline and the supervised order window. Compare regular-session
   prices with extended-hours fields and snapshot times. Preview whole shares and limit prices before
   submitting supervised orders, then reconcile the account before switching execution databases.
   The deployment interpreter matches all 104 locked versions. Historical IC values
