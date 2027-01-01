@@ -1,11 +1,12 @@
 # Run once from the deployment checkout. Task Scheduler uses the local, hash-checked copy.
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName="Observe")]
 param(
     [Parameter(Mandatory=$true)][string]$Python,
     [string]$Directory = "$env:LOCALAPPDATA\QuantAgentHost",
     [ValidateRange(0,65535)][int]$OpenDPort = 0,
     [string]$WindowsFile,
-    [switch]$ManageOneDrive
+    [Parameter(ParameterSetName="Managed")][switch]$ManageOneDrive,
+    [Parameter(ParameterSetName="Paused")][switch]$ExpectOneDriveOff
 )
 $ErrorActionPreference = 'Stop'
 $Python = (Resolve-Path -LiteralPath $Python).ProviderPath
@@ -40,6 +41,7 @@ foreach ($file in $files) {
 $argsList = @('-I','-B','-X','utf8','host_watch.py','--logs','logs')
 if ($OpenDPort) { $argsList += @('--opend-port',"$OpenDPort") }
 if ($ManageOneDrive) { $argsList += '--manage-onedrive' }
+if ($ExpectOneDriveOff) { $argsList += '--expect-onedrive-off' }
 if ($WindowsFile) { $argsList += @('--windows','windows.json') }
 $exe = $Python.Replace("'","''")
 $command = '$ErrorActionPreference = ''Stop'';' + ($checks -join ';') + "; & '$exe' " + ($argsList -join ' ') + ';exit $LASTEXITCODE'

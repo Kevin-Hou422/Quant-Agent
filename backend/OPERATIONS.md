@@ -198,16 +198,22 @@ FastAPI 鉴权、告警升级、合规与税务。这些**不在**当前范围�
 
   ```powershell
   $python = .\scripts\start_forward.ps1 -ShowPython
-  .\scripts\install_host_watch.ps1 -Python $python -OpenDPort 11111 -ManageOneDrive
+  .\scripts\install_host_watch.ps1 -Python $python -OpenDPort 11111 -ExpectOneDriveOff
   Get-ScheduledTaskInfo -TaskName QuantAgentHostWatch
   Get-Content "$env:LOCALAPPDATA\QuantAgentHost\logs\current.json"
   ```
 
-  默认只观察。启用 `-ManageOneDrive` 时，同一会话单个客户端私有字节连续两拍达到 4 GiB、间隔 3–12 分钟且进程身份一致，复核 Microsoft 签名及路径后请求正常退出并重启。单次等待退出 90 秒，尝试间隔至少 1 小时。超时或启动失败记录 `restart_failed`。私有字节达到 8 GiB 时另记严重告警。核对同步队列、配额、实际进程和下个验收窗口。
+  默认只观察。验收期间先退出 OneDrive，安装时选 `-ExpectOneDriveOff`。巡检在 `sync_mode=off` 下分别记录当前会话客户端 `clients` 和同步服务 `helpers` 的数量，任一出现即报 `sync_running`。退出与恢复操作由当班人员执行。暂停监测与自动重启两种模式互斥。
+
+  启用 `-ManageOneDrive` 时，同一会话单个客户端私有字节连续两拍达到 4 GiB、间隔 3–12 分钟且进程身份一致，复核 Microsoft 签名及路径后请求正常退出并重启。单次等待退出 90 秒，尝试间隔至少 1 小时。超时或启动失败记录 `restart_failed`。私有字节达到 8 GiB 时另记严重告警。核对同步队列、配额、实际进程和下个验收窗口。
 
   可用物理内存低于 3 GiB、系统提交余量低于 8 GiB、系统盘可用空间低于 10 GiB、采样间隔超过 12 分钟、时钟回拨、接电策略异常及 OpenD 端口故障触发桌面通知。阈值按本机运行余量选取。按 UTC 日查 `logs/YYYY-MM-DD.jsonl`。退出码 0 表示当拍正常，1 表示巡检异常，9 表示部署文件摘要变化。通知交付与现场可见确认分列。端口状态与券商账户对账分列。
 
-  按需增加 `-WindowsFile <计划文件>`。JSON 数组逐项给出 `name`、含时区的 `start`、`due`、`end`，以及回执根目录 `root` 和相对匹配式数组 `files`。自 `due` 起至 `end` 前逐项查验 JSON 回执的 `at`。缺项记 `missing_<name>`，业务判定见[现场操作单](docs/OPEND_FIELD_ACCEPTANCE.md)。正式部署时按首个运行版本另核对交易、补跑与备份回执。更新前导出任务、保留日志及原目录，执行 `Unregister-ScheduledTask -TaskName QuantAgentHostWatch` 后按新路径安装。回退使用原任务定义与对应文件。
+  按需增加 `-WindowsFile <计划文件>`。JSON 数组逐项给出 `name`、含时区的 `start`、`due`、`end`，以及回执根目录 `root` 和相对匹配式数组 `files`。自 `due` 起至 `end` 前逐项查验 JSON 回执的 `at`。采集时间须含时区，落在 `start` 至当前巡检时刻之间。每轮多文件回执须来自同一结果目录，重复触发的任务按轮次登记。首轮的可选 `cutoff` 取下一轮起点，回执时间须早于 `cutoff`，缺口告警持续至 `end` 或本轮回执补齐。省略 `cutoff` 时使用 `end`。缺项记 `missing_<name>`，业务判定见[现场操作单](docs/OPEND_FIELD_ACCEPTANCE.md)。正式部署时按首个运行版本另核对交易、补跑与备份回执。更新前导出任务、保留日志及原目录，执行 `Unregister-ScheduledTask -TaskName QuantAgentHostWatch` 后按新路径安装。回退使用原任务定义与对应文件。
+  **验收主机（2027-01-01，北京时间）**　14:03–16:38 共 34 拍，最长间隔 301 秒，含部署复核 2 拍。接电、合盖策略及 OpenD 端口各拍正常。同步客户端私有内存峰值 4.91 GiB，物理内存余量最低 1.69 GiB，5 拍低于阈值，14:38 正常重启请求失败。16:22 退出客户端与同步服务，保留当前用户登录项及任务定义。16:23–16:38 的 6 拍可用物理内存最低 10.86 GiB，巡检告警 0 条。跨日记录按[上线清单](docs/UNATTENDED_START.md)复核。
+
+  当前用户两处 OneDrive 自启设置随验收暂停。旧审计依赖、目录联接及登录配置归档于 `C:\QuantAgentEnv\archive\Quant-Agent-main-20270101`。两组依赖共 20,046 个文件，迁移后逐项比对 SHA-256，另在空目录解压还原并按同一份清单复验通过。验收结束后先核对配额、待同步变更与本机快照，按归档内 `RESTORE.md` 恢复同步及常规观察，另核验[异地副本](docs/STOP_WRITE_SNAPSHOT.md)。
+
 - **资金切片变更**：在执行关闭的停写窗口复核快照及[单份策略的准入与批准](docs/UNATTENDED_START.md)。百万美元执行组使用专用 SIMULATE 账户，内部配对账本分别按 1 万、100 万美元结算。验收合同包含 `aum`、`execution`、`submission`；人工和无人值守许可均按签发时的资金切片逐轮核对。变更时另建验收库，重新核对基线、账号、证据和许可。
 - **资金规模回放**：在独立目录使用 `python -m tools.research.aum_replay`。输入为策略审批快照和 moomoo PIT 副本，输出为 `aum_pair.sqlite`。首次创建与续跑命令见[实验协议 §4](docs/FORWARD_EXPERIMENT.md)。回滚时停用研究命令并保留原目录，部署配置、数据库结构和运行许可沿用原值。
 - **影子调度**：固定代码后将 `SHADOW_START_SESSION` 设为首个纽约交易日，留空关闭。启用时核对 `shadow_experiment` 和 `daily_backup`。调度时区 21:30 后每十分钟检查一次，首拍 21:37。22:45 后行情仍缺失进入严重告警。首日按协议编号登记 9 个假设，绑定首日行情摘要，次日开盘截止。停用调度后继续备份已有归档。

@@ -174,6 +174,8 @@ python tools\ops\recovery_drill.py --from-snapshot <BACKUP_DIR>\snap-… --work 
 
 **本机镜像（2027-01-01）**　OneDrive 同步引擎重复记录 `ItemCannotFitInQuota`。Windows 云文件状态核对 10 份快照、39 个文件，全部处于待同步状态。云盘目录外镜像位于 `%LOCALAPPDATA%\QuantAgentHost\snapshots`，逐文件摘要、SQLite 完整性、PIT 压缩包校验均通过。按现有清单核对数据库与 PIT 文件摘要。8 份清单记录跨项一致，`snap-20261223T114845Z` 记录跨项差异，`snap-20260905T135804Z` 属早期清单启用前版本。联合恢复优先使用已通过核验的批准后快照。
 
+2027-01-01 16:28（北京时间）在 OneDrive 退出后运行 `preopen_backup.py test`。隔离快照 `snap-20270101T082841817710Z` 通过主库及调度库描述比对、PIT 压缩包及逐文件摘要核验，跨项一致。产品备份时效取正式目录的 `last_backup.json`。同步暂停期间，云盘路径的新增快照按本机副本登记。
+
 本机镜像与部署主库位于同一物理磁盘。异地副本按云端实际到达、下载及恢复核验记录。1 月 4 日 20:15 更新产品快照，20:25、21:30 依照当日验收回执核对本机副本。后续正式调度按[上线清单](UNATTENDED_START.md)复核备份、异地同步及恢复时效。
 
 ## 4. 恢复之后、上线之前（只有真要换回活库时）

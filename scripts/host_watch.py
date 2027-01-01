@@ -28,6 +28,7 @@ $o=$p | Sort-Object PrivateMemorySize64 -Descending | Select-Object -First 1
   commit=[long]$m.FreeVirtualMemory*1024
   disk=[IO.DriveInfo]::new($env:SystemDrive).AvailableFreeSpace
   clients=$p.Count
+  helpers=@(Get-Process -Name OneDrive.Sync.Service -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session).Count
   private=if($o){$o.PrivateMemorySize64}else{0}
   identity=if($o){"$($o.Id)-$($o.StartTime.ToFileTimeUtc())"}else{''}
 } | ConvertTo-Json -Compress
@@ -90,7 +91,9 @@ def sample(port):
     return data
 
 
-def evaluate(data, prev, now, manage):
+def evaluate(data, prev, now, manage, expect_off=False):
+    if manage and expect_off:
+        raise ValueError("conflicting OneDrive modes")
     flags = []
     gap = now - prev.get("at", now)
     if gap < 0 or gap > GAP:
@@ -104,6 +107,8 @@ def evaluate(data, prev, now, manage):
         flags.append("opend_unreachable")
     if manage and not data["clients"]:
         flags.append("sync_missing")
+    if expect_off and (data["clients"] or data["helpers"]):
+        flags.append("sync_running")
     high = data["private"] >= 4 * GIB
     if high:
         flags.append("sync_memory")
@@ -128,31 +133,37 @@ def window_flags(path, now):
     flags = []
     for item in json.loads(path.read_text(encoding="utf-8-sig")):
         start, due, end = [datetime.fromisoformat(item[k]) for k in ("start", "due", "end")]
-        if not all(t.tzinfo for t in (start, due, end)) or not start < due < end:
+        cutoff = datetime.fromisoformat(item["cutoff"]) if "cutoff" in item else end
+        if not all(t.tzinfo for t in (start, due, end, cutoff)) or not (start < due <= cutoff <= end and due < end):
             raise ValueError("invalid window")
         if not due.timestamp() <= now < end.timestamp():
             continue
         directory = Path(item["root"])
-        missing = []
-        for pattern in item["files"]:
-            found = False
+        patterns = item["files"]
+        if not isinstance(patterns, list) or not patterns:
+            raise ValueError("empty file list")
+        # 一轮采样的多个文件须来自同一个结果目录，避免跨重试拼成完整回执。
+        batches = None
+        for pattern in patterns:
+            found = set()
             for match in directory.glob(pattern):
                 try:
                     record = json.loads(match.read_text(encoding="utf-8-sig"))
                     stamp = datetime.fromisoformat(record["at"])
-                    if stamp.tzinfo and start.timestamp() <= stamp.timestamp() <= now:
-                        found = True
-                        break
+                    if (stamp.tzinfo and start.timestamp() <= stamp.timestamp() <= now
+                            and stamp.timestamp() < cutoff.timestamp()):
+                        found.add(match.parent)
                 except (OSError, KeyError, TypeError, ValueError):
                     continue
-            if not found:
-                missing.append(pattern)
-        if missing:
+            batches = found if batches is None else batches.intersection(found)
+        if not batches:
             flags.append("missing_" + item["name"])
     return flags
 
 
-def run(root, port, manage, clock=time.time, collect=sample, restart=None, notify=None, windows=None):
+def run(root, port, manage, clock=time.time, collect=sample, restart=None, notify=None, windows=None, *, expect_off=False):
+    if manage and expect_off:
+        raise ValueError("conflicting OneDrive modes")
     root.mkdir(parents=True, exist_ok=True)
     current = root / "current.json"
     now = int(clock())
@@ -169,10 +180,11 @@ def run(root, port, manage, clock=time.time, collect=sample, restart=None, notif
         except (ValueError, OSError):
             prev = {}
             faults.append("state_error")
-    state = dict(at=now, last_attempt=prev.get("last_attempt", 0), notified=prev.get("notified", 0))
+    mode = "off" if expect_off else "managed" if manage else "observe"
+    state = dict(at=now, sync_mode=mode, last_attempt=prev.get("last_attempt", 0), notified=prev.get("notified", 0))
     try:
         state.update(collect(port))
-        flags, act = evaluate(state, prev, now, manage)
+        flags, act = evaluate(state, prev, now, manage, expect_off)
         faults.extend(flags)
     except Exception as exc:
         faults.append("sample_error")
@@ -194,6 +206,15 @@ def run(root, port, manage, clock=time.time, collect=sample, restart=None, notif
             state["action"] = "restarted"
         except Exception as exc:
             state["error"] = type(exc).__name__
+            # 仅保存固定错误类型，避开原始 PowerShell 输出中的本机路径。
+            if isinstance(exc, subprocess.CalledProcessError):
+                stderr = exc.stderr or b""
+                if isinstance(stderr, bytes):
+                    stderr = stderr.decode("ascii", errors="ignore")
+                for reason in ("shutdown timeout", "start failed", "sync process changed", "signature"):
+                    if reason in stderr:
+                        state["error"] = reason.replace(" ", "_")
+                        break
             faults.append("restart_failed")
     state["flags"] = faults
     if faults and (set(faults) - set(prev.get("flags", [])) or not state["notified"] or now - state["notified"] >= COOLDOWN):
@@ -215,8 +236,11 @@ if __name__ == "__main__":
     parser.add_argument("--logs", type=Path, required=True)
     parser.add_argument("--opend-port", type=int)
     parser.add_argument("--windows", type=Path)
-    parser.add_argument("--manage-onedrive", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--manage-onedrive", action="store_true")
+    modes.add_argument("--expect-onedrive-off", action="store_true")
     args = parser.parse_args()
-    result = run(args.logs, args.opend_port, args.manage_onedrive, windows=args.windows)
+    result = run(args.logs, args.opend_port, args.manage_onedrive, windows=args.windows,
+                 expect_off=args.expect_onedrive_off)
     print(json.dumps(result))
     raise SystemExit(1 if result["flags"] else 0)

@@ -90,3 +90,76 @@ def test_receipt_time_and_missing_file(tmp_path):
     plan.write_text(json.dumps([dict(item, start="2027-01-04T20:15:00")]))
     with pytest.raises(ValueError):
         watch.window_flags(plan, t)
+
+
+@pytest.mark.parametrize("clients,helpers,flags", [
+    (0, 0, []), (1, 0, ["sync_running"]), (0, 1, ["sync_running"]),
+    (1, 1, ["sync_running"]),
+])
+def test_explicit_pause(tmp_path, clients, helpers, flags):
+    data = dict(OK, clients=clients, helpers=helpers, private=G if clients else 0)
+    result = watch.run(tmp_path, None, False, collect=lambda _: data, restart=pytest.fail,
+                       notify=lambda *_: None, expect_off=True)
+    assert result["sync_mode"] == "off" and result["flags"] == flags
+    assert "action" not in result
+
+
+def test_paused_never_restarts():
+    flags, restart = watch.evaluate(HIGH, dict(HIGH, at=9000), 9300, False, expect_off=True)
+    assert "sync_running" in flags and "sync_memory" in flags and not restart
+
+
+def test_modes_are_exclusive(tmp_path):
+    with pytest.raises(ValueError):
+        watch.run(tmp_path, None, True, collect=pytest.fail, expect_off=True)
+
+
+def test_receipts_cannot_mix_two_attempts(tmp_path):
+    plan = tmp_path / "windows.json"
+    item = dict(name="ticks", root=str(tmp_path), files=["run-*/a.json", "run-*/b.json"],
+                start="2027-01-04T22:32:00+08:00", due="2027-01-04T22:39:00+08:00",
+                end="2027-01-05T05:00:00+08:00")
+    plan.write_text(json.dumps([item]))
+    t = datetime.fromisoformat(item["due"]).timestamp()
+    receipt = '{"at":"2027-01-04T14:33:01Z"}'
+    for run, name in (("run-1", "a.json"), ("run-2", "b.json")):
+        (tmp_path / run).mkdir()
+        (tmp_path / run / name).write_text(receipt)
+    assert watch.window_flags(plan, t) == ["missing_ticks"]
+    (tmp_path / "run-2/a.json").write_text(receipt)
+    assert watch.window_flags(plan, t) == []
+    plan.write_text(json.dumps([dict(item, files=[])]))
+    with pytest.raises(ValueError):
+        watch.window_flags(plan, t)
+
+
+def test_restart_error_summary(tmp_path):
+    import subprocess
+
+    def timeout(_):
+        raise subprocess.CalledProcessError(1, "powershell", stderr=b"private path: shutdown timeout")
+
+    for at in (9000, 9300):
+        result = watch.run(tmp_path, None, True, clock=lambda: at, collect=lambda _: HIGH,
+                           restart=timeout, notify=lambda *_: None)
+    assert result["error"] == "shutdown_timeout" and "restart_failed" in result["flags"]
+    assert "private path" not in (tmp_path / "current.json").read_text()
+
+
+def test_later_trigger_cannot_clear_an_earlier_missed_run(tmp_path):
+    plan = tmp_path / "windows.json"
+    first = dict(name="first", root=str(tmp_path), files=["*.receipt"],
+                 start="2027-01-04T20:45:00+08:00", due="2027-01-04T20:54:00+08:00",
+                 cutoff="2027-01-04T21:15:00+08:00", end="2027-01-04T22:30:00+08:00")
+    later = dict(first, name="second", start=first["cutoff"], due="2027-01-04T21:24:00+08:00",
+                 cutoff=first["end"])
+    plan.write_text(json.dumps([first, later]))
+    at = datetime.fromisoformat(later["due"]).timestamp()
+    (tmp_path / "late.receipt").write_text(json.dumps({"at": later["start"]}))
+    assert watch.window_flags(plan, at) == ["missing_first"]
+    (tmp_path / "early.receipt").write_text(json.dumps({"at": first["due"]}))
+    assert watch.window_flags(plan, at) == []
+    for invalid in (first["start"], "2027-01-04T21:15:00", "2027-01-04T23:00:00+08:00"):
+        plan.write_text(json.dumps([dict(first, cutoff=invalid)]))
+        with pytest.raises(ValueError):
+            watch.window_flags(plan, at)
