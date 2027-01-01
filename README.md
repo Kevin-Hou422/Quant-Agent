@@ -890,6 +890,10 @@ Passing tests are treated as a weak signal on their own. Three mechanisms back t
   loss baseline and the supervised order window. Compare regular-session
   prices with extended-hours fields and snapshot times. Preview whole shares and limit prices before
   submitting supervised orders, then reconcile the account before switching execution databases.
+  [CI #95](https://github.com/Kevin-Hou422/Quant-Agent/actions/runs/52997842759) passed on `e64a0a6`.
+  Snapshot #3 at 16:15:44 New York time on December 31 qualifies as the January 4 loss baseline.
+  The [Windows host monitor](backend/OPERATIONS.md) tracks memory, power, the OpenD port
+  and scheduled receipts. Local backup integrity and offsite replication have separate checks.
   The deployment interpreter matches all 104 locked versions. Historical IC values
   retain their legacy status pending provenance. The momentum and low-volume expressions both passed DSL validation;
   the pre-registration snapshot contained zero matching syntax trees. Kevin-Hou422 registered 2026-12-14 as the

@@ -194,6 +194,20 @@ FastAPI 鉴权、告警升级、合规与税务。这些**不在**当前范围�
 - **实验分账**：策略资金切片用于收益、敞口与回撤。模拟账户的切片变动、模型费用和已核费用净收益分列。观察组在行情健康检查完成后写入主库同目录的独立 `shadow.sqlite`，结算时点、缺口与备份要求见[首轮实验](docs/FORWARD_EXPERIMENT.md)。
 - **资金规模观察**：2026-12-30 部署配置 `PAPER_AUM=1000000`、`AUM_PAIR_STRATEGY_ID=2`。策略 #2 处于 `approved`，执行模式 `off`。`AUM_PAIR_START_SESSION` 和 `SHADOW_START_SESSION` 留空，按正式纽约决策日分别登记。预检核对运行策略与父策略编号、`aum_pair` 及 `daily_backup`。正式启动后按[实验协议 §4](docs/FORWARD_EXPERIMENT.md)检查 `aum_pair` 作业、试验登记与首日快照。在“策略与执行 → 资金对照”复核曲线及指纹。暂停时清空起点并重启调度，保留主库登记和同目录 `aum_pair.sqlite`。恢复时核对原起点及连续交易日。
 - **现场取证**：阶段 A 使用独立执行库。Windows 计划任务按[现场操作单 §3](docs/OPEND_FIELD_ACCEPTANCE.md)执行收盘对账、盘前核验和行情采样。复核当前登录用户、OpenD 连接、系统虚拟内存、任务上次运行结果、采集时间与原始回执。时段外的触发记为缺口。人工许可、监督委托和差异处理由当班操作人办理。
+- **Windows 主机巡检**：在仓库根目录运行以下命令。安装目录取新建的本机路径，复制巡检、电源及桌面通知模块。运行用户登录时启动，持续每 5 分钟一拍。任务以普通权限检查模块摘要，实例互斥，单次上限 4 分钟。
+
+  ```powershell
+  $python = .\scripts\start_forward.ps1 -ShowPython
+  .\scripts\install_host_watch.ps1 -Python $python -OpenDPort 11111 -ManageOneDrive
+  Get-ScheduledTaskInfo -TaskName QuantAgentHostWatch
+  Get-Content "$env:LOCALAPPDATA\QuantAgentHost\logs\current.json"
+  ```
+
+  默认只观察。启用 `-ManageOneDrive` 时，同一会话单个客户端私有字节连续两拍达到 4 GiB、间隔 3–12 分钟且进程身份一致，复核 Microsoft 签名及路径后请求正常退出并重启。单次等待退出 90 秒，尝试间隔至少 1 小时。超时或启动失败记录 `restart_failed`。私有字节达到 8 GiB 时另记严重告警。核对同步队列、配额、实际进程和下个验收窗口。
+
+  可用物理内存低于 3 GiB、系统提交余量低于 8 GiB、系统盘可用空间低于 10 GiB、采样间隔超过 12 分钟、时钟回拨、接电策略异常及 OpenD 端口故障触发桌面通知。阈值按本机运行余量选取。按 UTC 日查 `logs/YYYY-MM-DD.jsonl`。退出码 0 表示当拍正常，1 表示巡检异常，9 表示部署文件摘要变化。通知交付与现场可见确认分列。端口状态与券商账户对账分列。
+
+  按需增加 `-WindowsFile <计划文件>`。JSON 数组逐项给出 `name`、含时区的 `start`、`due`、`end`，以及回执根目录 `root` 和相对匹配式数组 `files`。自 `due` 起至 `end` 前逐项查验 JSON 回执的 `at`。缺项记 `missing_<name>`，业务判定见[现场操作单](docs/OPEND_FIELD_ACCEPTANCE.md)。正式部署时按首个运行版本另核对交易、补跑与备份回执。更新前导出任务、保留日志及原目录，执行 `Unregister-ScheduledTask -TaskName QuantAgentHostWatch` 后按新路径安装。回退使用原任务定义与对应文件。
 - **资金切片变更**：在执行关闭的停写窗口复核快照及[单份策略的准入与批准](docs/UNATTENDED_START.md)。百万美元执行组使用专用 SIMULATE 账户，内部配对账本分别按 1 万、100 万美元结算。验收合同包含 `aum`、`execution`、`submission`；人工和无人值守许可均按签发时的资金切片逐轮核对。变更时另建验收库，重新核对基线、账号、证据和许可。
 - **资金规模回放**：在独立目录使用 `python -m tools.research.aum_replay`。输入为策略审批快照和 moomoo PIT 副本，输出为 `aum_pair.sqlite`。首次创建与续跑命令见[实验协议 §4](docs/FORWARD_EXPERIMENT.md)。回滚时停用研究命令并保留原目录，部署配置、数据库结构和运行许可沿用原值。
 - **影子调度**：固定代码后将 `SHADOW_START_SESSION` 设为首个纽约交易日，留空关闭。启用时核对 `shadow_experiment` 和 `daily_backup`。调度时区 21:30 后每十分钟检查一次，首拍 21:37。22:45 后行情仍缺失进入严重告警。首日按协议编号登记 9 个假设，绑定首日行情摘要，次日开盘截止。停用调度后继续备份已有归档。
